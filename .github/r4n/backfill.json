@@ -1,0 +1,31 @@
+{
+  "releases": [
+    {
+      "mode": "copy",
+      "fromTag": "latest",
+      "tag": "v1.0.0",
+      "commit": "497f1d2aaf201cb9781d05a5ac778a61f9328393",
+      "title": "Anbu 1.0.0",
+      "notes": "Anbu 1.0.0 for Windows (VST3, 64-bit) and macOS, built from `497f1d2aaf201cb9781d05a5ac778a61f9328393`.\n\nThese are the same files, byte for byte, that were published as the \"latest\" build on 2026-10-26; they now have a version number. If you installed that build there is nothing to update.\n\n- **Anbu-1.0.0-Windows-x64-Setup.exe**: close your DAW, run it, then rescan plug-ins. Windows may say *Windows protected your PC*: click *More info* > *Run anyway* (the installer is not code-signed).\n- **Anbu-1.0.0-VST3-Windows-x64.zip**: portable; copy Anbu.vst3 into C:\\Program Files\\Common Files\\VST3.\n- **Anbu-1.0.0-macOS.zip**: VST3 + Audio Unit, Apple Silicon and Intel; open Install Anbu.pkg (not notarized: allow it under System Settings > Privacy & Security).\n- **r4n-manifest.json**: file list and SHA-256 digests the R4N Launcher uses to install, verify and repair this exact build.\n",
+      "assets": {
+        "Anbu-1.0.0-Windows-x64-Setup.exe": "Anbu-Setup-Windows.exe",
+        "Anbu-1.0.0-VST3-Windows-x64.zip": "Anbu-VST3-Windows.zip",
+        "Anbu-1.0.0-macOS.zip": "Anbu-macOS.zip"
+      },
+      "installer": "Anbu-1.0.0-Windows-x64-Setup.exe",
+      "portable": "Anbu-1.0.0-VST3-Windows-x64.zip",
+      "manifest": {
+        "product-id": "r4n.anbu",
+        "display-name": "Anbu",
+        "description": "Optical leveler with a console colour stage, made for vocals: smooths a performance like an opto cell and thickens it with silky harmonics.",
+        "category": "Effect",
+        "version": "1.0.0",
+        "repo": "R4N-WAV/anbu",
+        "commit": "497f1d2aaf201cb9781d05a5ac778a61f9328393",
+        "family": "inno",
+        "uninstall-key": "{A7C4E1B2-3D5F-4A69-8B0E-2F1D9C6A4E57}_is1",
+        "bundle-name": "Anbu.vst3"
+      }
+    }
+  ]
+}

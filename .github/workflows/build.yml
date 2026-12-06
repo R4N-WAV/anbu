@@ -300,40 +300,46 @@ jobs:
             echo "::endgroup::"
           done
 
+  # Publishes an immutable GitHub release when a version tag (vX.Y.Z) is pushed, from any branch:
+  #   git tag v1.0.1 <commit> && git push origin v1.0.1
+  # The tag must equal project(Anbu VERSION ...). Ordinary branch pushes still build and test, but publish nothing.
+  # The release carries r4n-manifest.json, which the R4N Launcher uses to install, verify and repair this build.
   publish:
     needs: [windows-vst3, mac, mac-intel]
-    if: github.ref == 'refs/heads/main'
+    if: startsWith(github.ref, 'refs/tags/v')
     runs-on: ubuntu-latest
     permissions:
       contents: write
     concurrency:
-      group: publish-latest
+      group: publish-${{ github.ref }}
     steps:
-      - name: Get the Windows zip
+      - uses: actions/checkout@v4
+
+      - name: Get the Windows build
         uses: actions/download-artifact@v4
         with:
           name: release-windows
+          path: build-out
 
       - name: Get the Mac zip
         uses: actions/download-artifact@v4
         with:
           name: Anbu-macOS
+          path: build-out
 
-      - name: Publish as the latest release
+      - name: Publish (draft, verify the uploads, then publish)
         env:
           GH_TOKEN: ${{ github.token }}
-          GH_REPO: ${{ github.repository }}
-        run: |
-          set -e
-          ls -l Anbu-Setup-Windows.exe Anbu-VST3-Windows.zip Anbu-macOS.zip
-          ls -l shots || true
-          gh release delete latest --yes --cleanup-tag 2>/dev/null || true
-          notes=$(printf '%s\n' \
-            "Latest validated build from commit ${{ github.sha }}." \
-            "" \
-            "- **Windows** (VST3, 64-bit): **Anbu-Setup-Windows.exe**. Run it and click through the wizard (Windows may show *Windows protected your PC*: click *More info* > *Run anyway*), then rescan plugins in your host. Or the zip: Anbu-VST3-Windows.zip, copy Anbu.vst3 into C:\\Program Files\\Common Files\\VST3." \
-            "- **Mac** (VST3 + Audio Unit, Apple Silicon and Intel, macOS 10.13+): Anbu-macOS.zip. Unzip and open Install Anbu.pkg. It is not notarized by Apple: the first time, macOS blocks it; allow it in System Settings > Privacy & Security > Open Anyway." \
-            "" \
-            "Full guide: INSTALL.md (also inside both zips).")
-          shots=$(ls shots/wizard-*.png 2>/dev/null || true)
-          gh release create latest Anbu-Setup-Windows.exe Anbu-VST3-Windows.zip Anbu-macOS.zip $shots --target "${{ github.sha }}" --title "Anbu - latest build" --notes "$notes" --latest
+          PRODUCT_ID: r4n.anbu
+          DISPLAY_NAME: Anbu
+          DESCRIPTION: "Optical leveler with a console colour stage, made for vocals: smooths a performance like an opto cell and thickens it with silky harmonics."
+          CATEGORY: Effect
+          FAMILY: inno
+          UNINSTALL_KEY: "{A7C4E1B2-3D5F-4A69-8B0E-2F1D9C6A4E57}_is1"
+          BUNDLE_NAME: Anbu.vst3
+          SETUP: build-out/Anbu-Setup-Windows.exe
+          ZIP: build-out/Anbu-VST3-Windows.zip
+          EXTRA_ASSETS: "build-out/Anbu-macOS.zip=Anbu-{version}-macOS.zip"
+          VERSION_FILE: CMakeLists.txt
+          VERSION_REGEX: 'project\(Anbu VERSION ([0-9][0-9A-Za-z.-]*)'
+        run: bash .github/r4n/publish.sh

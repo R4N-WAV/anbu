@@ -1,22 +1,43 @@
-// Anbu v1 (R4N) - DSP core. JUCE-free, sample-rate independent.
+// Anbu 2 - DSP core. JUCE-free, sample-rate independent.
 //
-//   base rate : input -> Color tone EQ (linear) -> linked sidechain -> optical cell model -> conductance G[n]
-//   OS rate   : Color tone EQ -> Lindell-style harmonic generator (Color) -> LA-2A audio path
-//               (HF bell, shunt cell with series cap, instantaneous cell modulation, output stage)
-//   after OS  : 3D side lift, output, mix, noise (done by the caller / processor)
+//   base rate : input -> Color tone EQ (linear) -> linked sidechain (45 Hz HPF, plus a 20 Hz copy at high PR)
+//               -> optical cell model -> conductance G[n]
+//   OS rate   : Color tone EQ -> Color residual (variant A/B/C) -> audio path
+//               (HF bells, shunt cell with series cap, bounded bass escape at high PR, cell modulation, output stage)
+//   after OS  : side lift, output, mix, Auto Gain, Limit guard (done by the processor)
+//
+// v2 changes against 1.0.0 (see docs/v2/ENGINEERING_REPORT.md):
+//   - sub at high Peak Reduction: the detector also reads a 20 Hz high-passed copy (half of its excess over the
+//     45 Hz reading is added), and the series-cap bass escape is bounded to +3 dB over the direct path; both fade
+//     in from PR 60 to PR 90 (PR <= 60 is bit-identical to v1)
+//   - Color 0 is neutral: the fixed 12 kHz bell and the output stage's curvature fade in over Color 0..25 %
+//     (identical to v1 from 25 % up)
+//   - Color drive variants: A = v1, B = v1 residuals with a remapped drive, C = split asymmetric residual
+//   - no noise generator, no display-only outputs
 //
 // All constants come from AnbuConstants.h, generated from the fits to the reference renders.
 #pragma once
 #include <cmath>
 #include <algorithm>
 #include <vector>
-#include <random>
-#include <complex>
 #include "AnbuConstants.h"
 
 namespace anbu {
 
 constexpr double kPi = 3.14159265358979323846;
+inline double smoothstep01(double u) noexcept { u = std::clamp(u, 0.0, 1.0); return u * u * (3.0 - 2.0 * u); }
+
+// v2 sub control: onset of both bass corrections (Peak Reduction), detector blend, escape limit
+namespace subfix {
+constexpr double kOnPR = 60.0, kSpanPR = 30.0;  // fades in from PR 60 to PR 90; zero at or below PR 60
+constexpr double kBeta = 0.5;                    // weight of the 20 Hz detector excess (1.0 = stronger listening alternative)
+constexpr double kEscapeDb = 3.0;                // series-cap path may add at most this much over the direct path
+constexpr double kDetHpf = 20.0;
+inline double amount(double pr) noexcept { return smoothstep01((pr - kOnPR) / kSpanPR); }
+}
+// harness-only switch for listening comparisons (not a parameter, never saved):
+// 0 = 1.0 behaviour (no bass correction), 1 = shipped (beta 0.5 + bounded escape), 2 = stronger alternative (beta 1.0)
+struct SubFixMode { int mode = 1; double beta() const noexcept { return mode == 0 ? 0.0 : mode == 2 ? 1.0 : subfix::kBeta; } bool escape() const noexcept { return mode != 0; } };
 
 // ------------------------------------------------------------------------------------------ biquad
 struct Biquad {
@@ -111,6 +132,8 @@ public:
         aA_ = 1.0 - std::exp(-dt_ / TDA); aR_ = 1.0 - std::exp(-dt_ / TDR);
         aM_ = 1.0 - std::exp(-dt_ / RIP_TM);
         for (auto* b : { &hpL_, &hpR_ }) b->highpass(fs, SC_HPF, SC_HPQ);
+        for (auto* b : { &hp20L_, &hp20R_ }) b->highpass(fs, subfix::kDetHpf, SC_HPQ);
+        for (auto* b : { &sh20L_, &sh20R_ }) b->highshelf(fs, SC_SHF, 0.7071, SC_SHG);
         for (auto* b : { &shL_, &shR_ }) b->highshelf(fs, SC_SHF, 0.7071, SC_SHG);
         rip_.lowpass(fs, RIP_FC, 0.7071);
         aLF_ = 1.0 - std::exp(-2 * kPi * CAP_LF / fs); aW_ = 1.0 - std::exp(-dt_ / 0.05);
@@ -121,7 +144,7 @@ public:
     double idleConductance() const noexcept { return Gidle_; }
     void reset() {
         env_ = um_ = 0; G_[0] = G_[1] = G_[2] = 0; lfy_ = eLF_ = eAll_ = 0;
-        for (auto* b : { &hpL_, &hpR_, &shL_, &shR_, &rip_ }) b->reset();
+        for (auto* b : { &hpL_, &hpR_, &shL_, &shR_, &rip_, &hp20L_, &hp20R_, &sh20L_, &sh20R_ }) b->reset();
         for (auto& c : eq_) for (auto& b : c) b.reset();
     }
     void setSettings(const Settings& s, double toneAmt) {
@@ -132,6 +155,7 @@ public:
         Gidle_ = interpTableLog(GIDLE_TAB, s.peakReduction);
         if (s.peakReduction <= 0.0) Pamp_ = 0.0;
         toneAmt_ = toneAmt;
+        beta_ = sub_.beta() * subfix::amount(s.peakReduction);
     }
     // x: input at base rate (after input gain). out: conductance (signal part, with ripple), slow part, and
     // capW = how far the series cap is allowed to act (bass dominance of the programme; 1 = a pure bass tone).
@@ -149,7 +173,12 @@ public:
             const double trr = eq_[1][3].run(eq_[1][2].run(eq_[1][1].run(eq_[1][0].run(r)))) * eqG0_[1];
             l += toneAmt_ * (tl - l); r += toneAmt_ * (trr - r);
             const double sL = shL_.run(hpL_.run(l)), sR = shR_.run(hpR_.run(r));
-            const double u = std::max(std::fabs(sL), std::fabs(sR));
+            double u = std::max(std::fabs(sL), std::fabs(sR));
+            {   // v2: a 20 Hz high-passed copy of the same detector; at high PR its excess over the 45 Hz reading is added,
+                // so deep bass is not under-read (the filters always run, so engaging it never starts from cold state)
+                const double u20 = std::max(std::fabs(sh20L_.run(hp20L_.run(l))), std::fabs(sh20R_.run(hp20R_.run(r))));
+                if (beta_ > 0.0) u += beta_ * std::max(0.0, u20 - u);
+            }
             env_ += (u > env_ ? aA_ : aR_) * (u - env_);
             const double A = Pamp_ * env_, Ae = A / std::sqrt(1.0 + A * A * invAsat2_);
             double Gs = 0.0;
@@ -177,8 +206,33 @@ private:
     double fs_ = 48000, dt_ = 1 / 48000.0, aA_ = 0, aR_ = 0, aM_ = 0;
     double k_ = 1, a_ = 1, invAsat2_ = 1, Pamp_ = 1, Gidle_ = 0, toneAmt_ = 0;
     double env_ = 0, um_ = 0, G_[3] = { 0, 0, 0 }, aLF_ = 0, aW_ = 0, lfy_ = 0, eLF_ = 0, eAll_ = 0, eqG0_[2] = { 1, 1 };
-    Biquad hpL_, hpR_, shL_, shR_, rip_, eq_[2][4];
+    Biquad hpL_, hpR_, shL_, shR_, rip_, eq_[2][4], hp20L_, hp20R_, sh20L_, sh20R_;
+    double beta_ = 0.0;
+public:
+    void setSubFix(SubFixMode m) noexcept { sub_ = m; }
+private:
+    SubFixMode sub_;
 };
+
+// ------------------------------------------------------------------------------------------ Color drive mapping
+// v1 mapping (variant A). 0..25 %: the fitted console character fades in; above that the Silk stage takes over.
+inline double colorPush(double c) { const double u = std::clamp((c - 0.75) / 0.25, 0.0, 1.0); return u * u * (3.0 - 2.0 * u); }
+inline double colorKappa(double c) { c = std::clamp(c, 0.0, 1.0); const double x = 2.0 * c * c * c / 0.22; return 0.22 * x / std::sqrt(1.0 + x * x); }
+inline double colorSilk(double c) { c = std::clamp(c, 0.0, 1.0); return 1.3 * c * c * c * (1.0 + 0.3 * colorPush(c)); }
+inline double colorTone(double c) { c = std::clamp(c, 0.0, 1.0); return std::min(1.0, c / 0.25) + 0.2 * colorPush(c); }
+// Variant B: the knob position drives the same residuals as a higher v1 position, so the lower half does more.
+// (new %, old %) = (0,0) (10,18) (25,38) (50,61) (65,73) (100,100), linear in between. The tone curve keeps its own mapping.
+inline double colorDriveB(double c) {
+    static constexpr double xs[] = { 0.0, 0.10, 0.25, 0.50, 0.65, 1.0 }, ys[] = { 0.0, 0.18, 0.38, 0.61, 0.73, 1.0 };
+    c = std::clamp(c, 0.0, 1.0);
+    for (int k = 0; k < 5; ++k)
+        if (c <= xs[k + 1]) return ys[k] + (c - xs[k]) / (xs[k + 1] - xs[k]) * (ys[k + 1] - ys[k]);
+    return 1.0;
+}
+// Character that v1 had even at Color 0 (fixed 12 kHz bell, output-stage curvature): fades in over Color 0..25 %.
+inline double colorFixedCharacter(double c) { return smoothstep01(c / 0.25); }
+
+enum class ColorVariant { A = 0, B = 1, C = 2 };
 
 // ------------------------------------------------------------------------------------------ audio path (oversampled rate)
 class AudioPath {
@@ -188,51 +242,87 @@ public:
         using namespace consts;
         aE_ = 1.0 - std::exp(-dt_ / 0.02);
         aEA_ = 1.0 - std::exp(-dt_ / ENV_A); aER_ = 1.0 - std::exp(-dt_ / ENV_R);
+        aLdn_ = -std::expm1(-dt_ / 0.008); aLup_ = -std::expm1(-dt_ / 0.120);
         Cn_ = 1.0 / (2 * kPi * CAP_FP);
         M_ = std::pow(10.0, MAKEUP_DB / 20.0);
         eqG0_[0] = std::pow(10.0, LIN_EQ_G0[0] / 20.0); eqG0_[1] = std::pow(10.0, LIN_EQ_G0[1] / 20.0);
+        auto onePole = [&](double f) { return -std::expm1(-2 * kPi * f / fs_); };   // t = 1/(2 pi f)
+        aC100_ = onePole(100.0); aC4800_ = onePole(std::min(4800.0, 0.45 * fs_)); aC5_ = onePole(5.0);
         for (int c = 0; c < 2; ++c) {
             ch_[c].hf0.peaking(fs_, HF0_F, 0.7, HF0_G);
             for (int k = 0; k < 4; ++k) ch_[c].eq[k].section(fs_, c == 0 ? LIN_EQ_L[k] : LIN_EQ_R[k]);
             ch_[c].phi.lp(fs_, LN_FC * (c == 0 ? 1.0 : LN_TOL_FC));
             ch_[c].ex.tau(fs_, 0.02); ch_[c].ep.tau(fs_, 0.02);
-            ch_[c].dcd.lp(fs_, 8.0); ch_[c].dco.lp(fs_, 5.0); ch_[c].dch.lp(fs_, 5.0);
+            ch_[c].dcd.lp(fs_, 8.0); ch_[c].dco.lp(fs_, 5.0);
             ch_[c].post.lp(fs_, std::min(LN_FPOST, 0.45 * fs_));
             ch_[c].sLo.lowpass(fs_, SILK_LO, 0.7071); ch_[c].sMid.lowpass(fs_, SILK_SPLIT, 0.7071); ch_[c].sEnv.tau(fs_, 0.04); ch_[c].sDc.lp(fs_, 6.0);
             ch_[c].sTop.lp(fs_, std::min(SILK_TOP, 0.45 * fs_));
         }
+        hf0Db_ = HF0_G;
         reset();
     }
     void reset() {
         for (auto& c : ch_) {
             c.bell.reset(); c.bell2.reset(); c.hf0.reset(); for (auto& b : c.eq) b.reset();
-            c.vc = 0; c.em2 = c.em3 = c.ef = 0; c.phi.y = 0; c.ex.y = c.ep.y = 1e-12; c.dcd.y = 0; c.dco.y = 0; c.dch.y = 0; c.post.y = 0;
+            c.vc = 0; c.em2 = c.em3 = c.ef = 0; c.phi.y = 0; c.ex.y = c.ep.y = 1e-12; c.dcd.y = 0; c.dco.y = 0; c.post.y = 0;
             c.sLo.reset(); c.sMid.reset(); c.sEnv.y = 0; c.sDc.y = 0; c.sTop.y = 0;
+            c.cl = c.cu = c.cdc = 0;
         }
-        Gprev_ = 0; Gsprev_ = 0;
+        Gprev_ = 0; Gsprev_ = 0; lam_ = 1.0; pendLam_ = 1.0; bellCtr_ = 0;
     }
-    void setSettings(const Settings& s, double toneAmt, double kappa, double silk = 0.0) {
+    void setVariant(ColorVariant v) noexcept { variant_ = v; }
+    void setSubFix(SubFixMode m) noexcept { sub_ = m; }
+    ColorVariant variant() const noexcept { return variant_; }
+    // color: knob position 0..1 (smoothed by the caller)
+    void setSettings(const Settings& s, double color) {
         using namespace consts;
-        pr_ = s.peakReduction; toneAmt_ = toneAmt; kappa_ = kappa; silk_ = silk;
+        pr_ = s.peakReduction; color_ = std::clamp(color, 0.0, 1.0);
+        toneAmt_ = colorTone(color_);
+        const double drive = variant_ == ColorVariant::B ? colorDriveB(color_) : color_;
+        kappa_ = variant_ == ColorVariant::C ? 0.0 : colorKappa(drive);
+        silk_ = variant_ == ColorVariant::C ? 0.0 : colorSilk(drive);
+        cC_ = variant_ == ColorVariant::C ? color_ : 0.0;
+        if (cC_ > 0.0) {
+            dC_ = 1.0 + 2.0 * cC_; invdC_ = 1.0 / dC_;
+            aCoef_ = 0.10 * cC_ + 0.08 * cC_ * cC_; bCoef_ = 0.10 * cC_ + 0.25 * cC_ * cC_;
+        }
+        fixed_ = colorFixedCharacter(color_);
+        const double hf = HF0_G * fixed_;
+        if (std::abs(hf - hf0Db_) > 1e-4) { hf0Db_ = hf; for (auto& c : ch_) c.hf0.peaking(fs_, HF0_F, 0.7, hf); }
         mu1_ = interpTableLog(MU1_TAB, pr_); mu2_ = interpTableLog(MU2_TAB, pr_); mu3_ = interpTable(MU3_TAB, pr_);
         bpr_ = interpTable(BPR_TAB, pr_);
         if (pr_ <= 0.0) { mu1_ = mu2_ = mu3_ = 0.0; }
+        escAmt_ = sub_.escape() ? subfix::amount(pr_) : 0.0;
     }
-    // G / Gslow are given at base rate for this block (nBase samples); audio has nBase*os samples.
-    // harm (optional, nOS samples): mono sum of what the nonlinear stages add (for the display only).
-    void process(float* L, float* R, int nOS, const double* G, const double* Gslow, const double* capW, float* harm = nullptr) noexcept {
+    // G / Gslow / capW at base rate for this block (nOS / os samples).
+    void process(float* L, float* R, int nOS, const double* G, const double* Gslow, const double* capW) noexcept {
         using namespace consts;
         float* io[2] = { L, R };
+        const double lim = std::pow(10.0, subfix::kEscapeDb / 20.0) - 1.0;
         for (int i = 0; i < nOS; ++i) {
             const int bi = i / os_; const double fr = (double)(i % os_ + 1) / os_;
             const double Gc = Gprev_ + fr * (G[bi] - Gprev_);
             const double Gs = Gsprev_ + fr * (Gslow[bi] - Gsprev_);
             if ((i % os_) == os_ - 1) { Gprev_ = G[bi]; Gsprev_ = Gslow[bi]; }
-            if ((i & 31) == 0) {
+            const bool coefTick = bellCtr_ == 0;
+            bellCtr_ = (bellCtr_ + 1) & 31;                  // 32-sample coefficient clock, continuous across blocks
+            if (coefTick) {
                 const double B = bpr_ / (1.0 + Gs / BELL_D) + BELL_G1 * Gs / (Gs + BELL_G2) * std::exp(-Gs / BELL_G3);
                 for (auto& c : ch_) { c.bell.peaking(fs_, BELL_F, BELL_Q, B); c.bell2.peaking(fs_, 20600.0, 0.99, B * BELL2_R); }
+                // v2: bound the series-cap (bass) escape for this frozen state: r = max over 16..100 Hz of |G Hvc|,
+                // lambda_safe = (lin(3 dB) - 1) / r; blended in with PR and slow GR, shared by both channels
+                double tgt = 1.0;
+                if (escAmt_ > 0.0) {
+                    const double cw = std::max(capW[bi], 1e-4), Rc1 = 1.0 + 1.0 / std::max(Gs, 1e-9);
+                    const double fc = cw / (2 * kPi * Cn_ * Rc1);
+                    const double r = Gs / std::sqrt(1.0 + (16.0 / fc) * (16.0 / fc));
+                    const double lsafe = std::min(1.0, lim / std::max(r, 1e-9));
+                    const double h = escAmt_ * smoothstep01((20.0 * std::log10(1.0 + Gs) - 8.0) / 10.0);
+                    tgt = 1.0 - h * (1.0 - lsafe);
+                }
+                pendLam_ = tgt;
             }
-            double hsum = 0.0;
+            lam_ += (pendLam_ < lam_ ? aLdn_ : aLup_) * (pendLam_ - lam_);   // 8 ms toward less escape, 120 ms back
             for (int c = 0; c < 2; ++c) {
                 Ch& s = ch_[c];
                 double x = io[c][i];
@@ -242,8 +332,9 @@ public:
                 double hc = 0.0;
                 if (kappa_ > 0.0) hc = kappa_ * colorResidual(s, x, c);
                 if (silk_ > 0.0) hc += silk_ * silkResidual(s, x, c);
+                if (cC_ > 0.0) hc += splitResidual(s, x);
                 x += hc;
-                // ---- LA-2A audio path
+                // ---- optical audio path
                 const double ax = std::fabs(x);
                 s.ef += (ax > s.ef ? aEA_ : aER_) * (ax - s.ef);
                 const double a = std::min(ax, s.ef);
@@ -260,37 +351,33 @@ public:
                 const double vin = s.hf0.run(s.bell2.run(s.bell.run(x)));
                 const double Rc1 = 1.0 + 1.0 / std::max(Gc, 1e-9);
                 const double k = 1.0 - std::exp(-dt_ / (Cn_ / capW[bi] * Rc1));
-                s.vc += k * (vin - s.vc);
-                const double v = modg * (vin + Gc * s.vc) / (Gc + 1.0);
-                // ---- output stage (the LA-2A output tubes/transformer at their +5 dB operating level)
+                s.vc += k * (vin - s.vc);                                          // the capacitor's own state is unchanged
+                const double v = modg * (vin + lam_ * Gc * s.vc) / (Gc + 1.0);     // only its contribution is bounded
+                // ---- output stage (curvature fades in with Color over 0..25 %; identical to v1 from 25 % up)
                 const double uo = M_ * v;
-                const double ul = 1.6 * std::tanh(uo / 1.6);
-                const double u2 = ul * ul;
-                double yo = uo + C2 * u2 + C3 * u2 * ul + C4 * u2 * u2 + C5 * u2 * u2 * ul + C7 * u2 * u2 * u2 * ul;
+                double yo = uo;
+                if (fixed_ > 0.0) {
+                    const double ul = 1.6 * std::tanh(uo / 1.6);
+                    const double u2 = ul * ul;
+                    const double curv = C2 * u2 + C3 * u2 * ul + C4 * u2 * u2 + C5 * u2 * u2 * ul + C7 * u2 * u2 * u2 * ul;
+                    yo = uo + fixed_ * curv;
+                }
                 s.dco.run(yo);
                 io[c][i] = (float)((yo - s.dco.y) / M_);
-                // display: Color harmonics (through the cell's gain), cell modulation, output-stage curvature
-                const double vlin = (vin + Gc * s.vc) / (Gc + 1.0);
-                s.dch.run(yo - uo);
-                hsum += hc / (1.0 + Gc) + (v - vlin) + (yo - uo - s.dch.y) / M_;   // the curvature's own DC removed
             }
-            if (harm != nullptr) harm[i] = (float)(0.5 * hsum);
         }
     }
+    double escapeFactor() const noexcept { return lam_; }
 private:
     struct Ch {
         Biquad bell, bell2, hf0, eq[4];
-        OnePole phi, ex, ep, dcd, dco, dch, post;
+        OnePole phi, ex, ep, dcd, dco, post;
         Biquad sLo, sMid;
         OnePole sEnv, sDc, sTop;
         double vc = 0, em2 = 0, em3 = 0, ef = 0;
+        double cl = 0, cu = 0, cdc = 0;          // variant C: split low-passes, DC blocker
     };
-    // Silk: a biased triode-like curve, run separately in three bands (below 250 Hz, 250 Hz-3 kHz, above 3 kHz).
-    // Only the curve's harmonics are added (its linear part is subtracted), so the tone does not change.
-    // 2nd harmonic leads, each higher order falls away smoothly, everything grows with level (quiet detail stays
-    // clean). Because the bands saturate on their own, bass does not modulate the mids and highs (low IMD),
-    // the top band is driven at half level and the harmonics roll off above 12 kHz: no fizz.
-    // The bias rises a little with the programme level, so the even/odd balance breathes with the performance.
+    // Silk (v1): a biased triode-like curve, run separately in three bands; only its harmonics are added.
     static inline double silkCurve(double xd, double b) noexcept {
         const double tb = std::tanh(b), d1 = 1.0 - tb * tb, u = consts::SILK_DRIVE * xd;
         return (std::tanh(u + b) - tb) / (consts::SILK_DRIVE * d1) - xd;
@@ -304,17 +391,15 @@ private:
         s.sDc.run(r);
         return s.sTop.run(r - s.sDc.y);
     }
-    // Lindell-style residual (flux-modulated gain + amplifier curvature), fitted at THD max (kappa = 1)
+    // Lindell-style residual (v1, fitted at kappa = 1)
     inline double colorResidual(Ch& s, double x, int c) noexcept {
         using namespace consts;
         const double phi = s.phi.run(x);
-        // envelopes; on sudden transients they are floored so the level-normalised terms stay bounded
         double ex = std::sqrt(2.0 * s.ex.run(x * x)) + 1e-6;
         double ep = std::sqrt(2.0 * s.ep.run(phi * phi)) + 1e-6;
         ex = std::max({ ex, std::fabs(x) / 1.5, std::fabs(phi) / 1.5 });
         ep = std::max(ep, std::fabs(phi) / 1.5);
         const double tol2 = (c == 0 ? 1.0 : LN_TOL_K2), tol3 = (c == 0 ? 1.0 : LN_TOL_K3);
-        // bounded copies keep the polynomial branches finite when the Color stage is driven very hard
         const double xb = 1.2 * std::tanh(x / 1.2), pb = 1.2 * std::tanh(phi / 1.2);
         double d = tol3 * LN_K3A * x * (phi * phi - 0.5 * ep * ep) / (ex * ex)
                  + tol3 * LN_K3B * x * (phi * std::fabs(phi) / (ex * ep) - 0.3175 * ep / ex)
@@ -326,63 +411,37 @@ private:
         d -= s.dcd.y;
         return s.post.run(d);
     }
+    // Variant C (Data Pack §4.2-4.3): R(x,c) = z^2 (A - B z) / (d (1 + z^2)), z = d x; F' >= 0.55 for c in [0,1].
+    inline double curveR(double x) const noexcept {
+        const double z = dC_ * std::clamp(x, -64.0, 64.0), z2 = z * z;   // guarded range for pathological input
+        return z2 * (aCoef_ - bCoef_ * z) * invdC_ / (1.0 + z2);
+    }
+    // complementary split from two one-poles (l + v + h = x exactly): the mid band takes the drive,
+    // the foundation (< 100 Hz) and the air (> 4.8 kHz) only a little; the residual is DC-blocked
+    inline double splitResidual(Ch& s, double x) noexcept {
+        s.cl += aC100_ * (x - s.cl); s.cu += aC4800_ * (x - s.cu);
+        const double l = s.cl, v = s.cu - s.cl, h = x - s.cu;
+        const double r = curveR(v) + 0.18 * curveR(l) + 0.12 * curveR(h);
+        s.cdc += aC5_ * (r - s.cdc);
+        return r - s.cdc;
+    }
     double fs_ = 192000, dt_ = 1 / 192000.0, aE_ = 0, aEA_ = 0, aER_ = 0, Cn_ = 0.05, M_ = 1;
     int os_ = 4;
-    double pr_ = 50, toneAmt_ = 0, kappa_ = 0, silk_ = 0, mu1_ = 0, mu2_ = 0, mu3_ = 0, bpr_ = 0, eqG0_[2] = { 1, 1 };
+    ColorVariant variant_ = ColorVariant::B;
+    SubFixMode sub_;
+    double pr_ = 50, color_ = 0.25, toneAmt_ = 0, kappa_ = 0, silk_ = 0, mu1_ = 0, mu2_ = 0, mu3_ = 0, bpr_ = 0, eqG0_[2] = { 1, 1 };
+    double cC_ = 0, dC_ = 1, invdC_ = 1, aCoef_ = 0, bCoef_ = 0, aC100_ = 0, aC4800_ = 0, aC5_ = 0;
+    double fixed_ = 1.0, hf0Db_ = 0.0, escAmt_ = 0.0, lam_ = 1.0, pendLam_ = 1.0, aLdn_ = 0, aLup_ = 0;
     double Gprev_ = 0, Gsprev_ = 0;
+    int bellCtr_ = 0;
     Ch ch_[2];
 };
 
-// ------------------------------------------------------------------------------------------ Color knob mapping
-// 0..25 %: the fitted console character (tone curve fades in, Lindell-default harmonics at 25 %).
-// Above that the console's bass-heavy odd residual levels off (it would otherwise turn a tone square), and the
-// Silk stage takes over: level-dependent, 2nd-harmonic-led, smoothly decaying harmonics.
-inline double colorPush(double c) { const double u = std::clamp((c - 0.75) / 0.25, 0.0, 1.0); return u * u * (3.0 - 2.0 * u); }
-inline double colorKappa(double c) { c = std::clamp(c, 0.0, 1.0); const double x = 2.0 * c * c * c / 0.22; return 0.22 * x / std::sqrt(1.0 + x * x); }
-inline double colorSilk(double c) { c = std::clamp(c, 0.0, 1.0); return 1.3 * c * c * c * (1.0 + 0.3 * colorPush(c)); }
-inline double colorTone(double c) { c = std::clamp(c, 0.0, 1.0); return std::min(1.0, c / 0.25) + 0.2 * colorPush(c); }
-
-// ------------------------------------------------------------------------------------------ display curve (editor)
-// Steady-state frequency response of the linear part of the path for the current settings and slow cell
-// conductance Gs: Color tone curve, PR/GR-dependent HF bell, and the cell/series-cap low-frequency shelf.
-// Normalised to 0 dB at 1 kHz. Evaluated with near-analog digital sections (192 kHz).
-inline std::complex<double> biquadResponse(const Biquad& b, double w) {
-    const std::complex<double> z1 = std::polar(1.0, -w), z2 = z1 * z1;
-    return (b.b0 + b.b1 * z1 + b.b2 * z2) / (1.0 + b.a1 * z1 + b.a2 * z2);
-}
-inline void displayCurve(double pr, double color, double Gs, double capW, const double* freqs, double* outDb, int n) {
-    using namespace consts;
-    constexpr double fsd = 192000.0;
-    const double tone = colorTone(color);
-    Biquad eq[4];
-    for (int k = 0; k < 4; ++k) eq[k].section(fsd, LIN_EQ_L[k]);
-    const double g0 = std::pow(10.0, LIN_EQ_G0[0] / 20.0);
-    const double bpr = interpTable(BPR_TAB, pr);
-    const double B = bpr / (1.0 + Gs / BELL_D) + BELL_G1 * Gs / (Gs + BELL_G2) * std::exp(-Gs / BELL_G3);
-    Biquad bell, bell2, hf0;
-    bell.peaking(fsd, BELL_F, BELL_Q, B); bell2.peaking(fsd, 20600.0, 0.99, B * BELL2_R); hf0.peaking(fsd, HF0_F, 0.7, HF0_G);
-    const double G = std::max(Gs, 0.0), Cn = 1.0 / (2 * kPi * CAP_FP);
-    auto H = [&](double f) {
-        const double w = 2 * kPi * f / fsd;
-        std::complex<double> t = g0;
-        for (auto& b : eq) t *= biquadResponse(b, w);
-        std::complex<double> h = 1.0 + tone * (t - 1.0);
-        h *= biquadResponse(bell, w) * biquadResponse(bell2, w) * biquadResponse(hf0, w);
-        if (G > 1e-6) {
-            const double tau = Cn / std::max(capW, 1e-4) * (1.0 + 1.0 / G);
-            const std::complex<double> st(0.0, 2 * kPi * f * tau);
-            h *= (1.0 + G + st) / ((1.0 + G) * (1.0 + st));
-        }
-        return std::abs(h);
-    };
-    const double ref = 20.0 * std::log10(std::max(H(1000.0), 1e-9));
-    for (int i = 0; i < n; ++i) outDb[i] = 20.0 * std::log10(std::max(H(freqs[i]), 1e-9)) - ref;
-}
-
-// ------------------------------------------------------------------------------------------ 3D (post, base rate)
+// ------------------------------------------------------------------------------------------ side lift (post, base rate)
 class SideLift {          // gentle high-frequency emphasis of the Side signal; mono content is untouched
 public:
     void prepare(double fs) { sh_.highshelf(fs, consts::SIDE_F, 0.7071, consts::SIDE_G); sh_.reset(); }
+    void reset() { sh_.reset(); }
     void process(float* L, float* R, int n) noexcept {
         for (int i = 0; i < n; ++i) {
             const double m = 0.5 * (L[i] + R[i]), s = sh_.run(0.5 * (L[i] - R[i]));
@@ -391,35 +450,6 @@ public:
     }
 private:
     Biquad sh_;
-};
-
-// ------------------------------------------------------------------------------------------ noise
-class NoiseGen {
-public:
-    void prepare(double fs, unsigned seed) {
-        fs_ = fs; ph_ = 0; tilt_[0].lp(fs, 6000.0); tilt_[1].lp(fs, 6000.0);
-        rng_.seed(seed);
-    }
-    // levelDb: hiss RMS in dBFS; hum sits 8 dB below the hiss (50 Hz mains and its harmonics)
-    void add(float* L, float* R, int n, double levelDb) noexcept {
-        const double g = std::pow(10.0, levelDb / 20.0);
-        const double hum = g * std::pow(10.0, -8.0 / 20.0);
-        float* io[2] = { L, R };
-        for (int i = 0; i < n; ++i) {
-            ph_ += 2 * kPi * 50.0 / fs_; if (ph_ > 2 * kPi) ph_ -= 2 * kPi;
-            const double h = hum * (0.55 * std::sin(ph_) + 0.35 * std::sin(2 * ph_ + 0.4) + 0.25 * std::sin(3 * ph_ + 1.1));
-            for (int c = 0; c < 2; ++c) {
-                const double w = nd_(rng_);
-                const double t = w - 0.35 * tilt_[c].run(w);        // slightly bright, tube-like hiss
-                io[c][i] += (float)(g * t * 1.12 + h);
-            }
-        }
-    }
-private:
-    double fs_ = 48000, ph_ = 0;
-    OnePole tilt_[2];
-    std::mt19937 rng_;
-    std::normal_distribution<double> nd_{ 0.0, 1.0 };
 };
 
 } // namespace anbu

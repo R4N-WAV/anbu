@@ -7,10 +7,14 @@ APVTS::ParameterLayout AnbuProcessor::createLayout()
 {
     using namespace juce;
     std::vector<std::unique_ptr<RangedAudioParameter>> p;
-    // whole-number steps everywhere
+    // whole-number steps everywhere; true minus sign in displayed values
     auto pct = [] (float v, int) { return String (juce::roundToInt (v)) + " %"; };
-    auto dbs = [] (float v, int) { const int i = juce::roundToInt (v); return (i > 0 ? "+" : "") + String (i) + " dB"; };
-    auto num = [] (const String& t) { return t.retainCharacters ("-+0123456789.").getFloatValue(); };
+    auto dbs = [] (float v, int) { const int i = juce::roundToInt (v); return (i > 0 ? "+" : (i < 0 ? String (CharPointer_UTF8 ("\xe2\x88\x92")) : String())) + String (std::abs (i)) + " dB"; };
+    auto num = [] (const String& t)
+    {
+        auto s = t.replace (CharPointer_UTF8 ("\xe2\x88\x92"), "-").trim();
+        return s.retainCharacters ("-+0123456789.").getFloatValue();
+    };
     p.push_back (std::make_unique<AudioParameterFloat> (ParameterID { ids::pr, 1 }, "Peak Reduction", NormalisableRange<float> (0.0f, 100.0f, 1.0f), 40.0f,
                                                         AudioParameterFloatAttributes().withStringFromValueFunction ([] (float v, int) { return String (juce::roundToInt (v)); })
                                                                                        .withValueFromStringFunction (num)));
@@ -23,14 +27,8 @@ APVTS::ParameterLayout AnbuProcessor::createLayout()
     p.push_back (std::make_unique<AudioParameterFloat> (ParameterID { ids::mix, 1 }, "Mix", NormalisableRange<float> (0.0f, 100.0f, 1.0f), 100.0f,
                                                         AudioParameterFloatAttributes().withStringFromValueFunction (pct).withValueFromStringFunction (num)));
     p.push_back (std::make_unique<AudioParameterChoice> (ParameterID { ids::mode, 1 }, "Mode", StringArray { "Compress", "Limit" }, 0));
-    p.push_back (std::make_unique<AudioParameterBool> (ParameterID { ids::noiseOn, 1 }, "Noise", false));
-    p.push_back (std::make_unique<AudioParameterFloat> (ParameterID { ids::noiseLevel, 1 }, "Noise Level", NormalisableRange<float> (-120.0f, -60.0f, 1.0f), -96.0f,
-                                                        AudioParameterFloatAttributes().withStringFromValueFunction ([] (float v, int) { return String (juce::roundToInt (v)) + " dB"; })
-                                                                                       .withValueFromStringFunction (num)));
     p.push_back (std::make_unique<AudioParameterBool> (ParameterID { ids::bypass, 1 }, "Bypass", false));
     p.push_back (std::make_unique<AudioParameterBool> (ParameterID { ids::autoGain, 1 }, "Auto Gain", false));
-    p.push_back (std::make_unique<AudioParameterChoice> (ParameterID { ids::os, 1 }, "Oversampling", StringArray { "Off", "2x", "4x", "8x" }, 2));
-    p.push_back (std::make_unique<AudioParameterChoice> (ParameterID { ids::phase, 1 }, "OS Phase", StringArray { "Low Latency", "Linear" }, 0));
     return { p.begin(), p.end() };
 }
 
@@ -39,6 +37,10 @@ AnbuProcessor::AnbuProcessor()
                                        .withOutput ("Output", juce::AudioChannelSet::stereo(), true)),
       apvts (*this, nullptr, "ANBU", createLayout())
 {
+    pPr = apvts.getRawParameterValue (ids::pr); pColor = apvts.getRawParameterValue (ids::color);
+    pIn = apvts.getRawParameterValue (ids::input); pOut = apvts.getRawParameterValue (ids::output);
+    pMix = apvts.getRawParameterValue (ids::mix); pMode = apvts.getRawParameterValue (ids::mode);
+    pBypass = apvts.getRawParameterValue (ids::bypass); pAuto = apvts.getRawParameterValue (ids::autoGain);
 }
 
 bool AnbuProcessor::isBusesLayoutSupported (const BusesLayout& layouts) const
@@ -52,270 +54,276 @@ void AnbuProcessor::prepareToPlay (double sampleRate, int samplesPerBlock)
 {
     fs = sampleRate;
     maxBlock = juce::jmax (1, samplesPerBlock);
-    for (int ph = 0; ph < 2; ++ph)
-        for (int idx = 1; idx < 4; ++idx)
-        {
-            auto type = ph == 0 ? juce::dsp::Oversampling<float>::filterHalfBandPolyphaseIIR
-                                : juce::dsp::Oversampling<float>::filterHalfBandFIREquiripple;
-            auto os = std::make_unique<juce::dsp::Oversampling<float>> (2, (size_t) idx, type, true, ph == 1);
-            os->initProcessing ((size_t) maxBlock);
-            oversamplers[(size_t) (ph * 4 + idx)] = std::move (os);
-        }
-    gBuf.assign ((size_t) maxBlock, 0.0);
-    gsBuf.assign ((size_t) maxBlock, 0.0);
-    capBuf.assign ((size_t) maxBlock, 1.0);
-    dryBuf.setSize (2, maxBlock);
-    monoR.assign ((size_t) maxBlock, 0.0f);
-    inMono.assign ((size_t) maxBlock, 0.0f);
-    harmBase.assign ((size_t) maxBlock, 0.0f);
-    harmOS.assign ((size_t) maxBlock * 8, 0.0f);
-    subSettings.assign ((size_t) (maxBlock / 32 + 2), anbu::Settings {});
-    dryDelay.prepare ({ sampleRate, (juce::uint32) maxBlock, 2 });
-    dryDelay.reset();
+    numCh = juce::jmax (1, juce::jmin (2, getTotalNumOutputChannels()));
+    factor = lab.forceFactor > 0 ? lab.forceFactor : AnbuRatePolicy::factorFor (fs);
+    const int stages = factor == 8 ? 3 : factor == 4 ? 2 : factor == 2 ? 1 : 0;
+    os.reset();
+    osLat = 0;
+    if (stages > 0)
+    {
+        os = std::make_unique<juce::dsp::Oversampling<float>> (2, (size_t) stages,
+                 lab.iirOversampling ? juce::dsp::Oversampling<float>::filterHalfBandPolyphaseIIR
+                                     : juce::dsp::Oversampling<float>::filterHalfBandFIREquiripple,
+                 true, true);                                     // integer latency
+        os->initProcessing ((size_t) maxBlock);
+        osLat = juce::roundToInt (os->getLatencyInSamples());
+        // measure the up-path delay (base samples) with an impulse through a scratch copy of the same filters
+        juce::dsp::Oversampling<float> probe (1, (size_t) stages,
+            lab.iirOversampling ? juce::dsp::Oversampling<float>::filterHalfBandPolyphaseIIR
+                                : juce::dsp::Oversampling<float>::filterHalfBandFIREquiripple, true, true);
+        const int len = 512;
+        probe.initProcessing ((size_t) len);
+        juce::HeapBlock<float> imp ((size_t) len, true); imp[0] = 1.0f;
+        float* ch[1] = { imp.get() };
+        juce::dsp::AudioBlock<float> b (ch, 1, (size_t) len);
+        auto up = probe.processSamplesUp (b);
+        int arg = 0; float best = 0.0f;
+        for (int i = 0; i < (int) up.getNumSamples(); ++i)
+            if (std::abs (up.getSample (0, i)) > best) { best = std::abs (up.getSample (0, i)); arg = i; }
+        upLat = juce::roundToInt ((double) arg / factor);
+    }
+    else upLat = 0;
+    guard.prepare (fs, -1.0);
+    guardN = guard.latency();
+    totalLat = osLat + guardN;
+    setLatencySamples (totalLat);                                 // fixed for this prepared configuration, every mode
+
+    for (auto& r : rawDelay) r.prepare (totalLat);
+    for (auto& r : mixDryDelay) r.prepare (osLat);
+    cellDelay.assign (1, Ring {}); cellDelay[0].prepare (juce::jmax (0, osLat - upLat));
+    ctlDelay[0].prepare (upLat, 0.0); ctlDelay[1].prepare (upLat, 0.0); ctlDelay[2].prepare (upLat, 1.0);
+
+    const auto mb = (size_t) maxBlock;
+    gBuf.assign (mb, 0.0); gsBuf.assign (mb, 0.0); capBuf.assign (mb, 1.0);
+    for (auto* v : { &monoR, &rawL, &rawR, &dmL, &dmR, &depthBuf, &cellDb }) v->assign (mb, 0.0f);
+    subSettings.assign (mb / 32 + 3, anbu::Settings {});
+    subColor.assign (mb / 32 + 3, 0.25);
+    subStart.assign (mb / 32 + 3, 0); subLen.assign (mb / 32 + 3, 0);
 
     control.prepare (fs);
+    control.setSubFix ({ lab.subFix }); audio.setSubFix ({ lab.subFix });
+    audio.setVariant (lab.colorVariant);
+    audio.prepare (fs * factor, factor);
     side.prepare (fs);
-    noise.prepare (fs, noiseSeed);
-    autoGain.prepare (fs);
+    autoGain.prepare (fs, numCh);
 
-    inGain.reset (fs, 0.03); outGain.reset (fs, 0.03); mixAmt.reset (fs, 0.03); bypassMix.reset (fs, 0.02); agMix.reset (fs, 0.05);
-    bypassMix.setCurrentAndTargetValue (apvts.getRawParameterValue (ids::bypass)->load() > 0.5f ? 1.0f : 0.0f);
-    agMix.setCurrentAndTargetValue (apvts.getRawParameterValue (ids::autoGain)->load() > 0.5f ? 1.0f : 0.0f);
-    prSmooth.reset (fs, 0.05); colorSmooth.reset (fs, 0.05);
-    inGain.setCurrentAndTargetValue (juce::Decibels::decibelsToGain (apvts.getRawParameterValue (ids::input)->load()));
-    outGain.setCurrentAndTargetValue (juce::Decibels::decibelsToGain (apvts.getRawParameterValue (ids::output)->load()));
-    mixAmt.setCurrentAndTargetValue (apvts.getRawParameterValue (ids::mix)->load() / 100.0f);
-    prSmooth.setCurrentAndTargetValue (apvts.getRawParameterValue (ids::pr)->load());
-    colorSmooth.setCurrentAndTargetValue (apvts.getRawParameterValue (ids::color)->load() / 100.0);
-
-    curOsIndex = -1;
-    rebuildOversampling ((int) apvts.getRawParameterValue (ids::os)->load(), apvts.getRawParameterValue (ids::phase)->load() > 0.5f);
+    inGain.reset (fs, 0.03); outGain.reset (fs, 0.03); mixAmt.reset (fs, 0.03);
+    bypassMix.reset (fs, 0.02); agMix.reset (fs, 0.02); guardDepth.reset (fs, 0.01);
+    prRamp.len = colorRamp.len = 0.05 * fs;
+    bypassMix.setCurrentAndTargetValue (pBypass->load() > 0.5f ? 1.0f : 0.0f);
+    agMix.setCurrentAndTargetValue (pAuto->load() > 0.5f ? 1.0f : 0.0f);
+    inGain.setCurrentAndTargetValue (juce::Decibels::decibelsToGain (pIn->load()));
+    outGain.setCurrentAndTargetValue (juce::Decibels::decibelsToGain (pOut->load()));
+    mixAmt.setCurrentAndTargetValue (pMix->load() / 100.0f);
+    prRamp.reset (pPr->load());
+    colorRamp.reset (pColor->load() / 100.0);
+    guardDepth.setCurrentAndTargetValue (0.0f);
+    reset();
 }
 
-void AnbuProcessor::rebuildOversampling (int idx, bool linear)
+void AnbuProcessor::reset()
 {
-    curOsIndex = idx; curLinear = linear;
-    activeOs = idx > 0 ? oversamplers[(size_t) ((linear ? 4 : 0) + idx)].get() : nullptr;
-    if (activeOs != nullptr) activeOs->reset();
-    const int factor = osFactorFromIndex (idx);
-    audio.prepare (fs * factor, factor);
-    // whole samples only: a fractional dry delay would need interpolation, which dulls the dry signal
-    // (Mix and Bypass); the reported latency and the dry delay are the same integer, so bypass is bit-exact
-    const int lat = activeOs != nullptr ? juce::roundToInt (activeOs->getLatencyInSamples()) : 0;
-    setLatencySamples (lat);
-    dryDelay.setDelay ((float) lat);
+    if (os != nullptr) os->reset();
+    control.reset(); audio.reset(); side.reset(); autoGain.reset(); guard.reset();
+    for (auto& r : rawDelay) r.clear();
+    for (auto& r : mixDryDelay) r.clear();
+    for (auto& r : cellDelay) r.clear();
+    ctlDelay[0].fill (0.0); ctlDelay[1].fill (0.0); ctlDelay[2].fill (1.0);
+    outMs = 0.0;
+    streamPos = 0;
+    prRamp.reset (prRamp.to); colorRamp.reset (colorRamp.to);    // stream time restarts: a finished or running ramp settles on its target
 }
 
 void AnbuProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBuffer&)
 {
     juce::ScopedNoDenormals noDenormals;
-    const int n = buffer.getNumSamples();
-    if (n <= 0) return;
-    if (n > maxBlock) { // host sent a larger block than announced: process in pieces
-        for (int start = 0; start < n; start += maxBlock)
-        {
-            const int m = juce::jmin (maxBlock, n - start);
-            juce::AudioBuffer<float> part (buffer.getArrayOfWritePointers(), buffer.getNumChannels(), start, m);
-            juce::MidiBuffer dummy;
-            processBlock (part, dummy);
-        }
-        return;
-    }
-
-    const int osIdx = (int) apvts.getRawParameterValue (ids::os)->load();
-    const bool linear = apvts.getRawParameterValue (ids::phase)->load() > 0.5f;
-    if (osIdx != curOsIndex || linear != curLinear) rebuildOversampling (osIdx, linear);
-
-    // bypass: fully bypassed blocks only delay the input (by the current latency); switching crossfades over 20 ms
-    bypassMix.setTargetValue (apvts.getRawParameterValue (ids::bypass)->load() > 0.5f ? 1.0f : 0.0f);
-    if (bypassMix.getTargetValue() > 0.5f && ! bypassMix.isSmoothing())
+    const int n = buffer.getNumSamples(), nch = buffer.getNumChannels();
+    if (n <= 0 || nch <= 0) return;
+    for (int c = 2; c < nch; ++c) buffer.clear (c, 0, n);
+    const bool mono = nch < 2;
+    for (int start = 0; start < n; start += maxBlock)                      // hosts may send more than announced
     {
-        passThrough (buffer);
-        return;
+        const int m = juce::jmin (maxBlock, n - start);
+        float* L = buffer.getWritePointer (0) + start;
+        float* R = mono ? monoR.data() : buffer.getWritePointer (1) + start;
+        processChunk (L, R, m, mono, false);
     }
+}
 
+// Host bypass (hosts that bypass without the parameter): the same aligned, delayed dry path
+void AnbuProcessor::processBlockBypassed (juce::AudioBuffer<float>& buffer, juce::MidiBuffer&)
+{
+    juce::ScopedNoDenormals noDenormals;
+    const int n = buffer.getNumSamples(), nch = buffer.getNumChannels();
+    if (n <= 0 || nch <= 0) return;
+    for (int c = 2; c < nch; ++c) buffer.clear (c, 0, n);
+    const bool mono = nch < 2;
+    for (int start = 0; start < n; start += maxBlock)
+    {
+        const int m = juce::jmin (maxBlock, n - start);
+        float* L = buffer.getWritePointer (0) + start;
+        float* R = mono ? monoR.data() : buffer.getWritePointer (1) + start;
+        processChunk (L, R, m, mono, true);
+    }
+}
 
-    // mono hosts: run the stereo engine on a duplicated channel
-    const bool mono = buffer.getNumChannels() < 2;
-    float* L = buffer.getWritePointer (0);
-    float* R = mono ? monoR.data() : buffer.getWritePointer (1);
+void AnbuProcessor::processChunk (float* L, float* R, int n, bool mono, bool hostBypass)
+{
+    // ---- 1. sanitize, keep the raw dry, delay it for the bypass endpoint (D) and for the mix node (island latency)
     if (mono) std::copy (L, L + n, R);
-
-    inGain.setTargetValue (juce::Decibels::decibelsToGain (apvts.getRawParameterValue (ids::input)->load()));
-    outGain.setTargetValue (juce::Decibels::decibelsToGain (apvts.getRawParameterValue (ids::output)->load()));
-    mixAmt.setTargetValue (apvts.getRawParameterValue (ids::mix)->load() / 100.0f);
-    prSmooth.setTargetValue (apvts.getRawParameterValue (ids::pr)->load());
-    colorSmooth.setTargetValue (apvts.getRawParameterValue (ids::color)->load() / 100.0);
-    const bool limit = apvts.getRawParameterValue (ids::mode)->load() > 0.5f;
-    agMix.setTargetValue (apvts.getRawParameterValue (ids::autoGain)->load() > 0.5f ? 1.0f : 0.0f);
-    {   // a setting that changes the loudness ratio moved: let Auto Gain re-converge quickly
-        const float now[7] = { apvts.getRawParameterValue (ids::pr)->load(), apvts.getRawParameterValue (ids::color)->load(),
-                               apvts.getRawParameterValue (ids::input)->load(), apvts.getRawParameterValue (ids::mix)->load(),
-                               limit ? 1.0f : 0.0f, apvts.getRawParameterValue (ids::noiseOn)->load(), (float) osIdx };
-        if (! std::equal (now, now + 7, agLast)) { std::copy (now, now + 7, agLast); autoGain.nudge(); }
+    for (int i = 0; i < n; ++i)
+    {
+        if (! std::isfinite (L[i])) L[i] = 0.0f;
+        if (! std::isfinite (R[i])) R[i] = 0.0f;
+        rawL[(size_t) i] = rawDelay[0].push (L[i]); rawR[(size_t) i] = rawDelay[1].push (R[i]);
+        dmL[(size_t) i] = mixDryDelay[0].push (L[i]); dmR[(size_t) i] = mixDryDelay[1].push (R[i]);
     }
 
-    // dry copy (pre input gain) for the Mix control, delayed to line up with the oversampled path
-    float* dL = dryBuf.getWritePointer (0);
-    float* dR = dryBuf.getWritePointer (1);
-    for (int i = 0; i < n; ++i) { dryDelay.pushSample (0, L[i]); dL[i] = dryDelay.popSample (0); }
-    for (int i = 0; i < n; ++i) { dryDelay.pushSample (1, R[i]); dR[i] = dryDelay.popSample (1); }
+    // ---- 2. parameters
+    inGain.setTargetValue (juce::Decibels::decibelsToGain (pIn->load()));
+    outGain.setTargetValue (juce::Decibels::decibelsToGain (pOut->load()));
+    mixAmt.setTargetValue (pMix->load() / 100.0f);
+    prRamp.setTarget (pPr->load(), streamPos);
+    colorRamp.setTarget (pColor->load() / 100.0, streamPos);
+    const bool limit = pMode->load() > 0.5f;
+    agMix.setTargetValue (pAuto->load() > 0.5f ? 1.0f : 0.0f);
+    bypassMix.setTargetValue ((hostBypass || pBypass->load() > 0.5f) ? 1.0f : 0.0f);
+    const float inDbNow = pIn->load();
 
-    for (int i = 0; i < n; ++i) { const float g = inGain.getNextValue(); L[i] *= g; R[i] *= g; inMono[(size_t) i] = 0.5f * (L[i] + R[i]); }
+    // ---- 3. input gain (wet only)
+    for (int i = 0; i < n; ++i) { const float g = inGain.getNextValue(); L[i] *= g; R[i] *= g; }
 
-    // ---- control path at the base rate, settings refreshed every 32 samples
+    // ---- 4. control path at the base rate, settings refreshed every 32 samples
+    // sub-blocks sit on a 32-sample grid of the stream (not of the host block), so the result does not depend
+    // on how the host partitions the audio
     constexpr int SUB = 32;
-    const int nSub = (n + SUB - 1) / SUB;
+    int nSub = 0;
+    for (int i0 = 0; i0 < n;)
+    {
+        const int m = juce::jmin (SUB - (int) ((streamPos + i0) % SUB), n - i0);
+        subStart[(size_t) nSub] = i0; subLen[(size_t) nSub] = m; ++nSub; i0 += m;
+    }
     for (int sb = 0; sb < nSub; ++sb)
     {
-        const int i0 = sb * SUB, m = juce::jmin (SUB, n - i0);
+        const int i0 = subStart[(size_t) sb], m = subLen[(size_t) sb];
+        const long long cellEnd = ((streamPos + i0) / SUB + 1) * SUB;    // the end of this 32-sample cell of the stream
         anbu::Settings s;
-        s.peakReduction = prSmooth.skip (m);
-        s.color = colorSmooth.skip (m);
+        s.peakReduction = prRamp.at (cellEnd);
+        s.color = colorRamp.at (cellEnd);
         s.limit = limit;
         subSettings[(size_t) sb] = s;
+        subColor[(size_t) sb] = s.color;
         control.setSettings (s, anbu::colorTone (s.color));
         control.process (L + i0, R + i0, m, gBuf.data() + i0, gsBuf.data() + i0, capBuf.data() + i0);
+        autoGain.noteSettings ({ s.peakReduction, (double) juce::Decibels::gainToDecibels (inGain.getTargetValue()), s.color,
+                                 (double) mixAmt.getTargetValue(), limit ? 1.0 : 0.0 });
     }
+    streamPos += n;
 
-    // ---- audio path at the oversampled rate
-    const int factor = osFactorFromIndex (curOsIndex);
+    // the cell's gain meets the audio it was computed from (the up-sampler delays the audio by upLat base samples)
+    if (upLat > 0)
+        for (int i = 0; i < n; ++i)
+        {
+            gBuf[(size_t) i] = ctlDelay[0].push (gBuf[(size_t) i]);
+            gsBuf[(size_t) i] = ctlDelay[1].push (gsBuf[(size_t) i]);
+            capBuf[(size_t) i] = ctlDelay[2].push (capBuf[(size_t) i]);
+        }
+
+    // ---- 5. audio path in the oversampled island (one up, one down)
     auto runAudio = [&] (float* aL, float* aR)
     {
         for (int sb = 0; sb < nSub; ++sb)
         {
-            const int i0 = sb * SUB, m = juce::jmin (SUB, n - i0);
-            const auto& s = subSettings[(size_t) sb];
-            audio.setSettings (s, anbu::colorTone (s.color), anbu::colorKappa (s.color), anbu::colorSilk (s.color));
-            audio.process (aL + i0 * factor, aR + i0 * factor, m * factor, gBuf.data() + i0, gsBuf.data() + i0, capBuf.data() + i0, harmOS.data() + i0 * factor);
+            const int i0 = subStart[(size_t) sb], m = subLen[(size_t) sb];
+            audio.setSettings (subSettings[(size_t) sb], subColor[(size_t) sb]);
+            audio.process (aL + i0 * factor, aR + i0 * factor, m * factor, gBuf.data() + i0, gsBuf.data() + i0, capBuf.data() + i0);
         }
     };
-    if (activeOs != nullptr)
+    if (os != nullptr)
     {
         float* chans[2] = { L, R };
         juce::dsp::AudioBlock<float> block (chans, 2, (size_t) n);
-        auto up = activeOs->processSamplesUp (block);
+        auto up = os->processSamplesUp (block);
         runAudio (up.getChannelPointer (0), up.getChannelPointer (1));
-        activeOs->processSamplesDown (block);
+        os->processSamplesDown (block);
     }
     else
         runAudio (L, R);
 
-    // added harmonics, back to the base rate (box average; display only)
-    for (int i = 0; i < n; ++i)
-    {
-        float acc = 0.0f;
-        for (int k = 0; k < factor; ++k) acc += harmOS[(size_t) (i * factor + k)];
-        harmBase[(size_t) i] = acc / (float) factor;
-    }
-
-    // ---- 3D side lift, noise, output, mix
     side.process (L, R, n);
-    if (apvts.getRawParameterValue (ids::noiseOn)->load() > 0.5f)
-        noise.add (L, R, n, apvts.getRawParameterValue (ids::noiseLevel)->load());
 
-    double ss = 0.0;
+    // ---- 6. mix node: Mix, manual Output trim (wet only, as in 1.0), Auto Gain (whole mix, measured before
+    //         the trim and before its own gain), Limit guard depth
+    const double gIdle = control.idleConductance();
+    for (int i = 0; i < n; ++i)
+        cellDb[(size_t) i] = cellDelay[0].push ((float) (20.0 * std::log10 ((1.0 + gsBuf[(size_t) i]) / (1.0 + gIdle))));
+    guardDepth.setTargetValue (limit ? 1.0f : 0.0f);
+    double ss = 0.0, peak = 0.0;
     for (int i = 0; i < n; ++i)
     {
-        const float g = outGain.getNextValue(), w = mixAmt.getNextValue();
-        lastOutGain = g; lastMix = w;
-        const float b = bypassMix.getNextValue(), ag = agMix.getNextValue();
-        // Auto Gain measures the mixed signal before Output (Output stays a trim on top) against the dry input
-        const float mL = w * L[i] + (1.0f - w) * dL[i], mR = w * R[i] + (1.0f - w) * dR[i];
-        autoGain.push (dL[i], dR[i], mL, mR);
-        float yL = w * L[i] * g + (1.0f - w) * dL[i], yR = w * R[i] * g + (1.0f - w) * dR[i];
+        const float g = outGain.getNextValue(), w = mixAmt.getNextValue(), ag = agMix.getNextValue();
+        const float dl = dmL[(size_t) i], dr = dmR[(size_t) i];
+        const float mL = w * L[i] + (1.0f - w) * dl, mR = w * R[i] + (1.0f - w) * dr;
+        autoGain.push (dl, dr, mL, mR, cellDb[(size_t) i], w, inDbNow);
+        float yL = w * L[i] * g + (1.0f - w) * dl, yR = w * R[i] * g + (1.0f - w) * dr;
         if (ag > 0.0f)
         {
-            const float ga = (float) autoGain.gain() * g;
-            yL += ag * (mL * ga - yL); yR += ag * (mR * ga - yR);
+            const float k = 1.0f + ag * ((float) autoGain.gain() - 1.0f);
+            yL *= k; yR *= k;
         }
-        L[i] = (1.0f - b) * yL + b * dL[i];
-        R[i] = (1.0f - b) * yR + b * dR[i];
-        ss += 0.5 * ((double) L[i] * L[i] + (double) R[i] * R[i]);
+        L[i] = yL; R[i] = yR;
+        const float wd = juce::jlimit (0.0f, 1.0f, w / 0.05f);
+        depthBuf[(size_t) i] = guardDepth.getNextValue() * wd * wd * (3.0f - 2.0f * wd);
     }
 
-    // ---- meters
-    meterAgDb.store ((float) autoGain.targetDb());
+    // ---- 7. Limit guard (always delays by N; depth 0 = exact delay), then the aligned bypass blend
+    guard.process (L, R, depthBuf.data(), n);
+    for (int i = 0; i < n; ++i)
+    {
+        const float b = bypassMix.getNextValue();
+        if (b > 0.0f) { L[i] += b * (rawL[(size_t) i] - L[i]); R[i] += b * (rawR[(size_t) i] - R[i]); }
+        if (b >= 1.0f) { L[i] = rawL[(size_t) i]; R[i] = rawR[(size_t) i]; }   // exact at the endpoint
+        ss += 0.5 * ((double) L[i] * L[i] + (double) R[i] * R[i]);
+        peak = juce::jmax (peak, (double) std::abs (L[i]), (double) std::abs (R[i]));
+    }
+
+    // ---- 8. meters (scalars only)
+    meterAgDb.store ((float) autoGain.gainDb());
     double gmax = 0.0;
     for (int i = 0; i < n; ++i) gmax = juce::jmax (gmax, gsBuf[(size_t) i]);
-    // the meter is zeroed at idle, like the LA-2A's GR-zero trim (high PR drops the idle level; that is not compression)
-    meterGrDb.store ((float) juce::jmax (0.0, 20.0 * std::log10 ((1.0 + gmax) / (1.0 + control.idleConductance()))));
-    meterGs.store ((float) gsBuf[(size_t) (n - 1)]);
-    meterCapW.store ((float) capBuf[(size_t) (n - 1)]);
-    const double a = std::exp (-(double) n / (0.05 * fs));               // 50 ms mean square; the needle adds VU ballistics
-    vuMs = a * vuMs + (1.0 - a) * ss / n;
-    meterVuDb.store ((float) (10.0 * std::log10 (vuMs + 1e-20) + 18.0));
-
-    // ---- analyser feed: output, input (after input gain), added harmonics (all mono sums)
-    {
-        const auto scope = anaFifo.write (n);
-        int k = 0;
-        for (int b = 0; b < 2; ++b)
-        {
-            const int start = b == 0 ? scope.startIndex1 : scope.startIndex2;
-            const int m = b == 0 ? scope.blockSize1 : scope.blockSize2;
-            for (int j = 0; j < m; ++j, ++k)
-            {
-                anaBuf[0][(size_t) (start + j)] = 0.5f * (L[k] + R[k]);
-                anaBuf[1][(size_t) (start + j)] = inMono[(size_t) k];
-                anaBuf[2][(size_t) (start + j)] = harmBase[(size_t) k] * lastOutGain * lastMix;
-            }
-        }
-    }
-}
-
-// Host bypass (hosts that don't use the Bypass parameter): same as the plugin's own bypass.
-void AnbuProcessor::processBlockBypassed (juce::AudioBuffer<float>& buffer, juce::MidiBuffer&)
-{
-    passThrough (buffer);
-}
-
-void AnbuProcessor::passThrough (juce::AudioBuffer<float>& buffer)
-{
-    const int n = buffer.getNumSamples();
-    const int nch = juce::jmin (2, buffer.getNumChannels());
-    for (int c = 0; c < nch; ++c)
-    {
-        float* x = buffer.getWritePointer (c);
-        for (int i = 0; i < n; ++i) { dryDelay.pushSample (c, x[i]); x[i] = dryDelay.popSample (c); }
-    }
-    for (int c = nch; c < buffer.getNumChannels(); ++c) buffer.clear (c, 0, n);
-
-    // meters and display keep showing the (unprocessed) signal
-    const float* L = buffer.getReadPointer (0);
-    const float* R = buffer.getReadPointer (nch > 1 ? 1 : 0);
-    double ss = 0.0;
-    for (int i = 0; i < n; ++i) ss += 0.5 * ((double) L[i] * L[i] + (double) R[i] * R[i]);
+    const double cellGr = juce::jmax (0.0, 20.0 * std::log10 ((1.0 + gmax) / (1.0 + gIdle)));
+    const double guardGr = limit ? guard.lastAttenuationDb() : 0.0;
+    const bool byp = bypassMix.getCurrentValue() >= 1.0f;
+    meterGuardDb.store ((float) guardGr);
+    meterGrDb.store (byp ? 0.0f : (float) (cellGr + guardGr));   // the two attenuations are in series: their dB add
     const double a = std::exp (-(double) n / (0.05 * fs));
-    vuMs = a * vuMs + (1.0 - a) * ss / juce::jmax (1, n);
-    meterVuDb.store ((float) (10.0 * std::log10 (vuMs + 1e-20) + 18.0));
-    meterGrDb.store (0.0f);
-    const auto scope = anaFifo.write (n);
-    int k = 0;
-    for (int b = 0; b < 2; ++b)
-    {
-        const int start = b == 0 ? scope.startIndex1 : scope.startIndex2;
-        const int m = b == 0 ? scope.blockSize1 : scope.blockSize2;
-        for (int j = 0; j < m; ++j, ++k)
-        {
-            const float v = 0.5f * (L[k] + R[k]);
-            anaBuf[0][(size_t) (start + j)] = v;
-            anaBuf[1][(size_t) (start + j)] = v;
-            anaBuf[2][(size_t) (start + j)] = 0.0f;
-        }
-    }
+    outMs = a * outMs + (1.0 - a) * ss / n;
+    meterOutDb.store ((float) (10.0 * std::log10 (outMs + 1e-20) + 18.0));
 }
 
-int AnbuProcessor::pullAnalyser (float* out, float* in, float* harm, int maxSamples)
+// ------------------------------------------------------------------------------------------ A/B
+void AnbuProcessor::abSelect (int slot)
 {
-    const auto scope = anaFifo.read (juce::jmin (maxSamples, anaFifo.getNumReady()));
-    float* dst[3] = { out, in, harm };
-    for (int c = 0; c < 3; ++c)
+    slot = juce::jlimit (0, 1, slot);
+    if (slot == abSlot) return;
+    abState[(size_t) abSlot] = apvts.copyState().createXml();
+    abSlot = slot;
+    if (abState[(size_t) slot] != nullptr)
     {
-        if (scope.blockSize1 > 0) std::copy (anaBuf[(size_t) c].data() + scope.startIndex1, anaBuf[(size_t) c].data() + scope.startIndex1 + scope.blockSize1, dst[c]);
-        if (scope.blockSize2 > 0) std::copy (anaBuf[(size_t) c].data() + scope.startIndex2, anaBuf[(size_t) c].data() + scope.startIndex2 + scope.blockSize2, dst[c] + scope.blockSize1);
+        const auto keepBypass = pBypass->load();
+        apvts.replaceState (juce::ValueTree::fromXml (*abState[(size_t) slot]));
+        if (auto* b = apvts.getParameter (ids::bypass)) b->setValueNotifyingHost (keepBypass > 0.5f ? 1.0f : 0.0f);
+        presets.restoreFromState();
     }
-    return scope.blockSize1 + scope.blockSize2;
+}
+void AnbuProcessor::abCopy() { abClipboard = apvts.copyState().createXml(); }
+void AnbuProcessor::abPaste()
+{
+    if (abClipboard == nullptr) return;
+    const auto keepBypass = pBypass->load();
+    apvts.replaceState (juce::ValueTree::fromXml (*abClipboard));
+    if (auto* b = apvts.getParameter (ids::bypass)) b->setValueNotifyingHost (keepBypass > 0.5f ? 1.0f : 0.0f);
+    presets.restoreFromState();
 }
 
 juce::AudioProcessorEditor* AnbuProcessor::createEditor() { return new AnbuEditor (*this); }
@@ -323,6 +331,8 @@ juce::AudioProcessorEditor* AnbuProcessor::createEditor() { return new AnbuEdito
 void AnbuProcessor::getStateInformation (juce::MemoryBlock& destData)
 {
     auto state = apvts.copyState();                       // hosts may call this from any thread: write into the copy
+    state.setProperty ("schemaVersion", kSchemaVersion, nullptr);
+    state.setProperty ("engineRevision", kEngineRevision, nullptr);
     state.setProperty ("meterOut", uiMeterOut, nullptr);
     if (auto xml = state.createXml()) copyXmlToBinary (*xml, destData);
 }
@@ -334,6 +344,7 @@ void AnbuProcessor::setStateInformation (const void* data, int sizeInBytes)
         {
             apvts.replaceState (juce::ValueTree::fromXml (*xml));
             uiMeterOut = (bool) apvts.state.getProperty ("meterOut", false);
+            presets.restoreFromState();
         }
 }
 

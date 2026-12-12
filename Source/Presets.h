@@ -3,9 +3,10 @@
 
 // Anbu presets: a factory bank compiled into the plugin plus the user's own presets.
 //
-// User presets are small XML files (*.anbupreset) in Documents/R4N/Anbu/Presets; sub-folders there show up
-// as categories in the menu. A preset holds the sound: Peak reduction, Color, Input, Output, Mix, mode and
-// noise. Oversampling, phase, Auto Gain and Bypass are monitoring/quality choices and are left as they are.
+// User presets are small XML files (*.anbupreset) in Documents/4 Audio/Anbu/Presets; sub-folders there show up
+// as categories in the menu. A preset holds the sound: Peak reduction, Color, Input, Output, Mix and mode.
+// Auto Gain and Bypass are monitoring choices and are left as they are. Unknown or retired fields in a file
+// (e.g. the 1.0 noise settings) are ignored.
 // The current preset (name, category, where it came from) is saved with the session.
 // Message thread only.
 namespace anbu
@@ -33,7 +34,9 @@ public:
 
     void load (const Preset&);
     bool saveUser (const juce::String& name, juce::String& error);     // into the user folder (overwrites the same name)
+    bool renameUser (const Preset&, const juce::String& newName, juce::String& error);
     bool deleteUser (const Preset&);
+    void restoreFromState() { scanned = false; }                        // after a session or A/B state was loaded
     void step (int dir);                                                 // previous / next in the list
 
     juce::String currentName() const;

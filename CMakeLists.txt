@@ -7,7 +7,7 @@ if(CMAKE_HOST_APPLE)
     set(CMAKE_OSX_ARCHITECTURES "arm64;x86_64" CACHE STRING "Mac architectures to build")
 endif()
 
-project(Anbu VERSION 1.0.0 LANGUAGES C CXX)
+project(Anbu VERSION 2.0.0 LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -30,6 +30,20 @@ else()
         GIT_SHALLOW    TRUE)
     FetchContent_MakeAvailable(JUCE)
 endif()
+
+# 4 UI KIT (design system: top bar, preset menu, control behaviour, typography, vendor metadata).
+# Pinned to kit 1.1.0. A local checkout can be given with -DFOUR_UI_KIT_DIR=<path>.
+set(FOUR_UI_KIT_SHA b03e342cd4d2647b382362c4acaa20fd6f76710b)
+if(NOT FOUR_UI_KIT_DIR)
+    include(FetchContent)
+    FetchContent_Declare(FourUiKit
+        GIT_REPOSITORY https://github.com/R4N-WAV/4-UI-KIT.git
+        GIT_TAG        ${FOUR_UI_KIT_SHA})
+    FetchContent_MakeAvailable(FourUiKit)
+    set(FOUR_UI_KIT_DIR ${fouruikit_SOURCE_DIR})
+endif()
+juce_add_module(${FOUR_UI_KIT_DIR}/juce/four_ui)
+include(${FOUR_UI_KIT_DIR}/generated/metadata/Anbu.cmake)    # vendor 4 Audio, code 4Aud, com.fouraudio.anbu, categories
 
 set(ANBU_COMMON_DEFS
     JUCE_WEB_BROWSER=0
@@ -55,25 +69,17 @@ juce_add_binary_data(AnbuGui HEADER_NAME BinaryData.h NAMESPACE BinaryData SOURC
 set_target_properties(AnbuGui PROPERTIES POSITION_INDEPENDENT_CODE ON)
 
 juce_add_plugin(Anbu
-    PRODUCT_NAME                "Anbu"
-    COMPANY_NAME                "R4N"
-    BUNDLE_ID                   "com.r4n.anbu"
-    PLUGIN_MANUFACTURER_CODE    R4Nx
-    PLUGIN_CODE                 Anb1
+    ${FOUR_ANBU_JUCE_ARGS}
     FORMATS                     ${ANBU_FORMATS}
-    VST3_CATEGORIES             Fx Dynamics
-    IS_SYNTH                    FALSE
-    NEEDS_MIDI_INPUT            FALSE
-    NEEDS_MIDI_OUTPUT           FALSE
-    IS_MIDI_EFFECT              FALSE
     COPY_PLUGIN_AFTER_BUILD     FALSE
     VERSION                     ${PROJECT_VERSION})
 
 target_sources(Anbu PRIVATE Source/PluginProcessor.cpp Source/PluginEditor.cpp Source/Presets.cpp)
+target_include_directories(Anbu PRIVATE ${FOUR_UI_KIT_DIR}/generated)
 target_include_directories(Anbu PRIVATE Source)
 target_compile_definitions(Anbu PUBLIC ${ANBU_COMMON_DEFS})
 target_link_libraries(Anbu
-    PRIVATE AnbuGui juce::juce_audio_utils juce::juce_dsp
+    PRIVATE AnbuGui four_ui juce::juce_audio_utils juce::juce_dsp
     PUBLIC juce::juce_recommended_config_flags juce::juce_recommended_lto_flags juce::juce_recommended_warning_flags)
 
 # Offline renderer: runs the real plugin processor over a raw float32 stereo file (for measurements)
@@ -81,25 +87,34 @@ option(ANBU_BUILD_TOOLS "Build the offline render tool" OFF)
 if(ANBU_BUILD_TOOLS)
     juce_add_console_app(AnbuRender PRODUCT_NAME "AnbuRender")
     target_sources(AnbuRender PRIVATE Tests/AnbuRender.cpp Source/PluginProcessor.cpp Source/PluginEditor.cpp Source/Presets.cpp)
-    target_include_directories(AnbuRender PRIVATE Source)
+    target_include_directories(AnbuRender PRIVATE Source ${FOUR_UI_KIT_DIR}/generated)
     target_compile_definitions(AnbuRender PRIVATE ${ANBU_COMMON_DEFS} JUCE_MODAL_LOOPS_PERMITTED=0)
-    target_link_libraries(AnbuRender PRIVATE AnbuGui juce::juce_audio_utils juce::juce_dsp juce::juce_recommended_config_flags)
+    target_link_libraries(AnbuRender PRIVATE AnbuGui four_ui juce::juce_audio_utils juce::juce_dsp juce::juce_recommended_config_flags)
 endif()
 
 # Robustness checks (sample rates, block sizes, layouts, automation, latency, state); run in CI
 if(ANBU_BUILD_TOOLS)
     juce_add_console_app(AnbuStress PRODUCT_NAME "AnbuStress")
     target_sources(AnbuStress PRIVATE Tests/AnbuStress.cpp Source/PluginProcessor.cpp Source/PluginEditor.cpp Source/Presets.cpp)
-    target_include_directories(AnbuStress PRIVATE Source)
+    target_include_directories(AnbuStress PRIVATE Source ${FOUR_UI_KIT_DIR}/generated)
     target_compile_definitions(AnbuStress PRIVATE ${ANBU_COMMON_DEFS} JUCE_MODAL_LOOPS_PERMITTED=0)
-    target_link_libraries(AnbuStress PRIVATE AnbuGui juce::juce_audio_utils juce::juce_dsp juce::juce_recommended_config_flags)
+    target_link_libraries(AnbuStress PRIVATE AnbuGui four_ui juce::juce_audio_utils juce::juce_dsp juce::juce_recommended_config_flags)
 endif()
 
 option(ANBU_BUILD_SNAPSHOT "Build the headless editor snapshot tool" OFF)
 if(ANBU_BUILD_SNAPSHOT)
     juce_add_console_app(AnbuSnapshot PRODUCT_NAME "AnbuSnapshot")
     target_sources(AnbuSnapshot PRIVATE Tests/AnbuSnapshot.cpp Source/PluginProcessor.cpp Source/PluginEditor.cpp Source/Presets.cpp)
-    target_include_directories(AnbuSnapshot PRIVATE Source)
+    target_include_directories(AnbuSnapshot PRIVATE Source ${FOUR_UI_KIT_DIR}/generated)
     target_compile_definitions(AnbuSnapshot PRIVATE ${ANBU_COMMON_DEFS} JUCE_MODAL_LOOPS_PERMITTED=1)
-    target_link_libraries(AnbuSnapshot PRIVATE AnbuGui juce::juce_audio_utils juce::juce_dsp juce::juce_recommended_config_flags)
+    target_link_libraries(AnbuSnapshot PRIVATE AnbuGui four_ui juce::juce_audio_utils juce::juce_dsp juce::juce_recommended_config_flags)
+endif()
+
+# Partition-invariance probe (harness only)
+if(ANBU_BUILD_TOOLS)
+    juce_add_console_app(AnbuPartition PRODUCT_NAME "AnbuPartition")
+    target_sources(AnbuPartition PRIVATE Tests/AnbuPartition.cpp Source/PluginProcessor.cpp Source/PluginEditor.cpp Source/Presets.cpp)
+    target_include_directories(AnbuPartition PRIVATE Source ${FOUR_UI_KIT_DIR}/generated)
+    target_compile_definitions(AnbuPartition PRIVATE ${ANBU_COMMON_DEFS} JUCE_MODAL_LOOPS_PERMITTED=0)
+    target_link_libraries(AnbuPartition PRIVATE AnbuGui four_ui juce::juce_audio_utils juce::juce_dsp juce::juce_recommended_config_flags)
 endif()

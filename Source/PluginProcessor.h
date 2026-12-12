@@ -6,6 +6,7 @@
 #include <memory>
 #include "DSP/AnbuCore.h"
 #include "DSP/AutoGain.h"
+#include "DSP/PeakGuard.h"
 #include "Presets.h"
 
 namespace ids {
@@ -15,13 +16,21 @@ inline constexpr auto input = "inputGain";
 inline constexpr auto output = "outputGain";
 inline constexpr auto mix = "mix";
 inline constexpr auto mode = "mode";
-inline constexpr auto noiseOn = "noiseOn";
-inline constexpr auto noiseLevel = "noiseLevel";
-inline constexpr auto os = "oversampling";
-inline constexpr auto phase = "osPhase";
 inline constexpr auto bypass = "bypass";
 inline constexpr auto autoGain = "autoGain";
 }
+
+// Fixed processing policy (no user quality choices): the internal rate reaches at least 176.4 kHz with the
+// lowest of 1/2/4/8x, linear-phase half-band FIR, the same offline and live.
+struct AnbuRatePolicy
+{
+    static int factorFor (double fs) noexcept
+    {
+        for (int f : { 1, 2, 4, 8 })
+            if (fs * f >= 176400.0 - 1.0) return f;
+        return 8;
+    }
+};
 
 class AnbuProcessor : public juce::AudioProcessor
 {
@@ -31,6 +40,7 @@ public:
 
     void prepareToPlay (double sampleRate, int samplesPerBlock) override;
     void releaseResources() override {}
+    void reset() override;
     bool isBusesLayoutSupported (const BusesLayout& layouts) const override;
     void processBlock (juce::AudioBuffer<float>&, juce::MidiBuffer&) override;
     void processBlockBypassed (juce::AudioBuffer<float>&, juce::MidiBuffer&) override;
@@ -56,60 +66,98 @@ public:
     void getStateInformation (juce::MemoryBlock& destData) override;
     void setStateInformation (const void* data, int sizeInBytes) override;
 
+    static constexpr int kSchemaVersion = 2, kEngineRevision = 2;
+
     juce::AudioProcessorValueTreeState apvts;
     static juce::AudioProcessorValueTreeState::ParameterLayout createLayout();
     anbu::PresetManager presets { apvts };
 
-    // meters for the editor (written on the audio thread)
-    //   meterGrDb : gain reduction of the optical cell (dB)
-    //   meterVuDb : output level for the VU needle, 0 on the scale = -18 dBFS RMS
-    //   meterGs   : slow cell conductance (drives the EQ curve in the display)
-    std::atomic<float> meterGrDb { 0.0f }, meterVuDb { -100.0f }, meterGs { 0.0f }, meterCapW { 1.0f };
-    std::atomic<float> meterAgDb { 0.0f };       // Auto Gain correction (dB), also while Auto Gain is off
+    // ---- A/B compare (top bar): two complete sound states in memory, message thread only
+    void abSelect (int slot);
+    int abActive() const noexcept { return abSlot; }
+    void abCopy();
+    void abPaste();
+    bool abCanPaste() const noexcept { return abClipboard != nullptr; }
 
-    // spectrum display feeds (mono): output, input (after input gain), added harmonics.
-    // single producer (audio) / single consumer (editor)
-    int pullAnalyser (float* out, float* in, float* harm, int maxSamples);
-    double getAnalyserRate() const { return fs; }
+    // ---- meters for the editor (written on the audio thread, read by the editor's timer)
+    //   meterGrDb : gain reduction shown on the needle: optical cell (re idle) plus, in Limit, the sample guard (dB)
+    //   meterOutDb: output level for the OUT needle position, 0 on the scale = -18 dBFS RMS
+    std::atomic<float> meterGrDb { 0.0f }, meterOutDb { -100.0f }, meterAgDb { 0.0f }, meterGuardDb { 0.0f };
+    bool uiMeterOut = false;                 // needle shows output instead of GR (saved with the session)
 
-    // editor-only state kept across editor open/close
-    bool uiIntroPlayed = false;       // start-up animation runs the first time this instance's panel opens
-    bool uiMeterOut = false;          // needle shows output level instead of GR (saved with the session)
+    // ---- harness-only options (never parameters, never saved). Apply before prepareToPlay.
+    struct LabOptions
+    {
+        anbu::ColorVariant colorVariant = anbu::ColorVariant::B;
+        bool iirOversampling = false;        // compare the low-latency IIR against the default FIR
+        int forceFactor = 0;                 // 0 = the fixed policy
+        int subFix = 1;                      // 0 = off (1.0 behaviour), 1 = shipped (beta 0.5), 2 = stronger (beta 1.0)
+    };
+    void setLabOptions (const LabOptions& o) { lab = o; }
+    const LabOptions& getLabOptions() const noexcept { return lab; }
+    int getOversamplingFactor() const noexcept { return factor; }
+    int getIslandLatency() const noexcept { return osLat; }
+    int getUpLatency() const noexcept { return upLat; }
 
 private:
-    void rebuildOversampling (int factorIndex, bool linearPhase);
-    void passThrough (juce::AudioBuffer<float>&);     // bypassed: input delayed by the latency, meters and display fed
-    int osFactorFromIndex (int idx) const { return idx <= 0 ? 1 : (1 << idx); }
+    void processChunk (float* L, float* R, int n, bool mono, bool hostBypass);
+    struct Ring
+    {
+        std::vector<float> d; int len = 1, pos = 0;
+        void prepare (int delay) { len = juce::jmax (1, delay + 1); d.assign ((size_t) len, 0.0f); pos = 0; }
+        void clear() { std::fill (d.begin(), d.end(), 0.0f); pos = 0; }
+        inline float push (float x) noexcept { d[(size_t) pos] = x; pos = (pos + 1) % len; return d[(size_t) pos]; }   // returns x delayed by len-1
+    };
 
+    struct DRing
+    {
+        std::vector<double> d; int len = 1, pos = 0;
+        void prepare (int delay, double init) { len = juce::jmax (1, delay + 1); d.assign ((size_t) len, init); pos = 0; }
+        void fill (double v) { std::fill (d.begin(), d.end(), v); pos = 0; }
+        inline double push (double x) noexcept { d[(size_t) pos] = x; pos = (pos + 1) % len; return d[(size_t) pos]; }
+    };
+    // the cell's control signals are delayed by the up-sampler's own delay, so the gain meets the audio it was
+    // computed from (as in 1.0, where the IIR island delayed the audio by about one base sample)
+    std::array<DRing, 3> ctlDelay;
+    int upLat = 0;
+
+    LabOptions lab;
     double fs = 48000.0;
-    int maxBlock = 512;
-    int curOsIndex = -1;
-    bool curLinear = false;
-
-    std::array<std::unique_ptr<juce::dsp::Oversampling<float>>, 8> oversamplers; // [phase*4 + index]
-    juce::dsp::Oversampling<float>* activeOs = nullptr;
+    int maxBlock = 512, factor = 4, osLat = 0, guardN = 48, totalLat = 0, numCh = 2;
+    std::unique_ptr<juce::dsp::Oversampling<float>> os;
 
     anbu::OptoControl control;
     anbu::AudioPath audio;
     anbu::SideLift side;
-    anbu::NoiseGen noise;
     anbu::AutoGain autoGain;
-    float agLast[7] {};                               // settings the match depends on: a change re-converges it fast
+    anbu::PeakGuard guard;
 
+    std::array<Ring, 2> rawDelay, mixDryDelay;    // bypass endpoint (D) and the mix node (island latency)
+    std::vector<Ring> cellDelay;                  // the cell's attenuation, aligned with the wet signal
     std::vector<double> gBuf, gsBuf, capBuf;
-    std::vector<float> monoR;
+    std::vector<float> monoR, rawL, rawR, dmL, dmR, depthBuf, cellDb;
     std::vector<anbu::Settings> subSettings;
-    juce::AudioBuffer<float> dryBuf;
-    juce::dsp::DelayLine<float, juce::dsp::DelayLineInterpolationTypes::Linear> dryDelay { 1 << 15 };
+    std::vector<double> subColor;
 
-    juce::SmoothedValue<float> inGain, outGain, mixAmt, bypassMix, agMix;
-    juce::SmoothedValue<double, juce::ValueSmoothingTypes::Linear> prSmooth, colorSmooth;
-    double vuMs = 0.0;
-    static constexpr int anaSize = 1 << 15;
-    juce::AbstractFifo anaFifo { anaSize };
-    std::array<std::vector<float>, 3> anaBuf { std::vector<float> ((size_t) anaSize, 0.0f), std::vector<float> ((size_t) anaSize, 0.0f),
-                                              std::vector<float> ((size_t) anaSize, 0.0f) };
-    std::vector<float> inMono, harmBase, harmOS;
-    float lastOutGain = 1.0f, lastMix = 1.0f;
-    const unsigned noiseSeed = (unsigned) juce::Random::getSystemRandom().nextInt();   // each instance hisses differently
+    juce::SmoothedValue<float> inGain, outGain, mixAmt, bypassMix, agMix, guardDepth;
+    // Peak Reduction and Color drive coefficients; they are read once per 32-sample cell of the stream, at the
+    // cell's end, so the result does not depend on where the host's blocks begin and end
+    struct StreamRamp
+    {
+        double from = 0, to = 0; long long t0 = 0; double len = 1;
+        void reset (double v) { from = to = v; t0 = 0; }
+        double at (long long t) const noexcept { const double u = juce::jlimit (0.0, 1.0, (double) (t - t0) / len); return from + u * (to - from); }
+        void setTarget (double v, long long now) { if (v == to) return; from = at (now); to = v; t0 = now; }
+    } prRamp, colorRamp;
+    double outMs = 0.0;
+    long long streamPos = 0;                      // samples since reset: the 32-sample settings clock runs on it
+    std::vector<int> subStart, subLen;
+
+    std::atomic<float>* pPr = nullptr; std::atomic<float>* pColor = nullptr; std::atomic<float>* pIn = nullptr; std::atomic<float>* pOut = nullptr;
+    std::atomic<float>* pMix = nullptr; std::atomic<float>* pMode = nullptr; std::atomic<float>* pBypass = nullptr; std::atomic<float>* pAuto = nullptr;
+
+    // A/B
+    std::array<std::unique_ptr<juce::XmlElement>, 2> abState;
+    std::unique_ptr<juce::XmlElement> abClipboard;
+    int abSlot = 0;
 };

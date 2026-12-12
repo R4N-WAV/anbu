@@ -1,6 +1,8 @@
 // Runs the real AnbuProcessor over raw float32 stereo (48 kHz) and writes raw float32 stereo.
 // usage: AnbuRender in.f32 out.f32 key=value ...   (keys are parameter IDs, values in plain units)
-//        block=<n> sets the host block size (default 512). Output is latency-compensated.
+//        block=<n> sets the host block size (default 512), fs=<Hz> the sample rate (default 48000).
+//        Harness-only (not parameters): variant=A|B|C (Color), osiir=1 (IIR instead of FIR), factor=<1|2|4|8>, subfix=0|1|2.
+//        Output is latency-compensated.
 #include <juce_audio_processors/juce_audio_processors.h>
 #include "PluginProcessor.h"
 #include <cstdio>
@@ -27,6 +29,11 @@ int main (int argc, char** argv)
     {
         juce::String a (argv[i]); auto k = a.upToFirstOccurrenceOf ("=", false, false); auto v = a.fromFirstOccurrenceOf ("=", false, false);
         if (k == "block") { block = v.getIntValue(); continue; }
+        if (k == "fs") { fs = v.getDoubleValue(); continue; }
+        if (k == "variant") { auto o = p.getLabOptions(); o.colorVariant = v == "A" ? anbu::ColorVariant::A : v == "C" ? anbu::ColorVariant::C : anbu::ColorVariant::B; p.setLabOptions (o); continue; }
+        if (k == "osiir") { auto o = p.getLabOptions(); o.iirOversampling = v.getIntValue() != 0; p.setLabOptions (o); continue; }
+        if (k == "subfix") { auto o = p.getLabOptions(); o.subFix = v.getIntValue(); p.setLabOptions (o); continue; }
+        if (k == "factor") { auto o = p.getLabOptions(); o.forceFactor = v.getIntValue(); p.setLabOptions (o); continue; }
         if (k == "at" || k == "ramp")
         {
             const auto when = v.upToFirstOccurrenceOf (":", false, false), what = v.fromFirstOccurrenceOf (":", false, false);
@@ -76,6 +83,6 @@ int main (int argc, char** argv)
     FILE* o = std::fopen (argv[2], "wb");
     std::fwrite (out.data() + (size_t) lat * 2, 4, (size_t) n * 2, o);
     std::fclose (o);
-    std::fprintf (stderr, "latency %d samples\n", lat);
+    std::fprintf (stderr, "latency %d samples (island %d, up %d, factor %d)\n", lat, p.getIslandLatency(), p.getUpLatency(), p.getOversamplingFactor());
     return 0;
 }

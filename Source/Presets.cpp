@@ -5,52 +5,52 @@ namespace anbu
 namespace
 {
 // the sound parameters a preset holds
-const char* const kIds[] = { "peakReduction", "color", "inputGain", "outputGain", "mix", "mode", "noiseOn", "noiseLevel" };
+const char* const kIds[] = { "peakReduction", "color", "inputGain", "outputGain", "mix", "mode" };
 
 struct Factory
 {
     const char* category;
     const char* name;
-    float pr, color, input, output, mix, mode, noiseOn, noiseLevel;
+    float pr, color, input, output, mix, mode;
 };
 
 // Output is set so each preset comes out at about the loudness it went in with (measured on vocals and a mix,
 // tools/presets/makeup.py). PR / Color / Input carry the character.
 // clang-format off
 const Factory kBank[] = {
-    // category      name                            PR   Col    In   Out   Mix   Lim   Noi  NLev
-    { "Vocals",       "Lead Vocal - Smooth",          24,   25,    0,    4,  100,    0,    0,  -96 },
-    { "Vocals",       "Lead Vocal - Upfront",         30,   35,    0,    7,  100,    1,    0,  -96 },
-    { "Vocals",       "Lead Vocal - Silk",            24,   60,    0,    4,  100,    0,    0,  -96 },
-    { "Vocals",       "Lead Vocal - Gentle",          22,   20,    0,    3,  100,    0,    0,  -96 },
-    { "Vocals",       "Rap - Tight",                  33,   30,    0,    8,  100,    1,    0,  -96 },
-    { "Vocals",       "Rap - Dense",                  36,   45,    3,    8,  100,    1,    0,  -96 },
-    { "Vocals",       "Belt Control",                 36,   25,    0,    9,  100,    1,    0,  -96 },
-    { "Vocals",       "Whisper Detail",               18,   45,    6,   -2,  100,    0,    0,  -96 },
-    { "Vocals",       "Backing Vocals - Tuck",        33,   40,    0,    8,  100,    0,    0,  -96 },
-    { "Vocals",       "Vocal Parallel - Thick",       56,   50,    0,    4,   40,    0,    0,  -96 },
-    { "Vocals",       "Podcast & Voice-over",         28,   15,    0,    6,  100,    0,    0,  -96 },
-    { "Instruments",  "Bass - Round",                 37,   50,    0,    6,  100,    0,    0,  -96 },
-    { "Instruments",  "Bass - Growl",                 33,   85,    6,    3,  100,    0,    0,  -96 },
-    { "Instruments",  "Acoustic Guitar",              31,   30,    0,    4,  100,    0,    0,  -96 },
-    { "Instruments",  "Electric Guitar - Sustain",    46,   40,    0,    9,  100,    0,    0,  -96 },
-    { "Instruments",  "Keys & Piano",                 29,   35,    0,    3,  100,    0,    0,  -96 },
-    { "Instruments",  "Strings & Pads",               27,   40,    0,    2,  100,    0,    0,  -96 },
-    { "Instruments",  "Drum Bus - Glue",              29,   45,    0,    3,   70,    0,    0,  -96 },
-    { "Instruments",  "Drums - Smash Parallel",       48,   70,    6,    3,   35,    1,    0,  -96 },
-    { "Mix & Master", "Mix Bus - Gentle Glue",        25,   20,    0,    1,  100,    0,    0,  -96 },
-    { "Mix & Master", "Mix Bus - Warm",               27,   45,    0,    2,  100,    0,    0,  -96 },
-    { "Mix & Master", "Master - Light Touch",         24,   15,    0,    1,  100,    0,    0,  -96 },
-    { "Mix & Master", "Stem Leveler",                 35,    0,    0,    5,  100,    0,    0,  -96 },
-    { "Color",        "Console Tone",                  0,   25,    0,    1,  100,    0,    0,  -96 },
-    { "Color",        "Silk - Subtle",                 0,   50,    0,    1,  100,    0,    0,  -96 },
-    { "Color",        "Silk - Rich",                   0,   80,    0,    1,  100,    0,    0,  -96 },
-    { "Color",        "Silk - Full",                   0,  100,    0,    1,  100,    0,    0,  -96 },
-    { "Color",        "Clean Leveler",                29,    0,    0,    6,  100,    0,    0,  -96 },
-    { "Creative",     "Lo-Fi Tape Air",               39,   90,    0,   10,  100,    0,    1,  -70 },
-    { "Creative",     "Pumping Limiter",              38,   30,   12,    4,  100,    1,    0,  -96 },
-    { "Creative",     "Vintage Hiss Bed",             24,   35,    0,    4,  100,    0,    1,  -84 },
-    { "Creative",     "Dirty Parallel",               42,  100,   12,    3,   30,    1,    0,  -96 },
+    // category      name                            PR   Col    In   Out   Mix   Lim
+    { "Vocals",       "Lead Vocal - Smooth",          24,   25,    0,    4,  100,    0 },
+    { "Vocals",       "Lead Vocal - Upfront",         30,   35,    0,    7,  100,    1 },
+    { "Vocals",       "Lead Vocal - Silk",            24,   60,    0,    4,  100,    0 },
+    { "Vocals",       "Lead Vocal - Gentle",          22,   20,    0,    3,  100,    0 },
+    { "Vocals",       "Rap - Tight",                  33,   30,    0,    8,  100,    1 },
+    { "Vocals",       "Rap - Dense",                  36,   45,    3,    8,  100,    1 },
+    { "Vocals",       "Belt Control",                 36,   25,    0,    9,  100,    1 },
+    { "Vocals",       "Whisper Detail",               18,   45,    6,   -2,  100,    0 },
+    { "Vocals",       "Backing Vocals - Tuck",        33,   40,    0,    8,  100,    0 },
+    { "Vocals",       "Vocal Parallel - Thick",       56,   50,    0,    4,   40,    0 },
+    { "Vocals",       "Podcast & Voice-over",         28,   15,    0,    6,  100,    0 },
+    { "Instruments",  "Bass - Round",                 37,   50,    0,    6,  100,    0 },
+    { "Instruments",  "Bass - Growl",                 33,   85,    6,    3,  100,    0 },
+    { "Instruments",  "Acoustic Guitar",              31,   30,    0,    4,  100,    0 },
+    { "Instruments",  "Electric Guitar - Sustain",    46,   40,    0,    9,  100,    0 },
+    { "Instruments",  "Keys & Piano",                 29,   35,    0,    3,  100,    0 },
+    { "Instruments",  "Strings & Pads",               27,   40,    0,    2,  100,    0 },
+    { "Instruments",  "Drum Bus - Glue",              29,   45,    0,    3,   70,    0 },
+    { "Instruments",  "Drums - Smash Parallel",       48,   70,    6,    3,   35,    1 },
+    { "Mix & Master", "Mix Bus - Gentle Glue",        25,   20,    0,    1,  100,    0 },
+    { "Mix & Master", "Mix Bus - Warm",               27,   45,    0,    2,  100,    0 },
+    { "Mix & Master", "Master - Light Touch",         24,   15,    0,    1,  100,    0 },
+    { "Mix & Master", "Stem Leveler",                 35,    0,    0,    5,  100,    0 },
+    { "Color",        "Console Tone",                  0,   25,    0,    1,  100,    0 },
+    { "Color",        "Silk - Subtle",                 0,   50,    0,    1,  100,    0 },
+    { "Color",        "Silk - Rich",                   0,   80,    0,    1,  100,    0 },
+    { "Color",        "Silk - Full",                   0,  100,    0,    1,  100,    0 },
+    { "Color",        "Clean Leveler",                29,    0,    0,    6,  100,    0 },
+    { "Creative",     "Lo-Fi Tape Air",               39,   90,    0,   10,  100,    0 },
+    { "Creative",     "Pumping Limiter",              38,   30,   12,    4,  100,    1 },
+    { "Creative",     "Vintage Hiss Bed",             24,   35,    0,    4,  100,    0 },
+    { "Creative",     "Dirty Parallel",               42,  100,   12,    3,   30,    1 },
 };
 // clang-format on
 
@@ -67,7 +67,8 @@ const juce::StringArray& PresetManager::soundParams()
 
 juce::File PresetManager::userFolder()
 {
-    return juce::File::getSpecialLocation (juce::File::userDocumentsDirectory).getChildFile ("R4N").getChildFile ("Anbu").getChildFile ("Presets");
+    // Documents/4 Audio/Anbu/Presets (4 UI KIT tokens/brand.json, paths.userPresets)
+    return juce::File::getSpecialLocation (juce::File::userDocumentsDirectory).getChildFile ("4 Audio").getChildFile ("Anbu").getChildFile ("Presets");
 }
 
 std::map<juce::String, float> PresetManager::defaults (juce::AudioProcessorValueTreeState& s)
@@ -92,7 +93,7 @@ void PresetManager::rescan()
         const auto& f = kBank[i];
         Preset p;
         p.name = f.name; p.category = f.category; p.factory = true; p.index = i;
-        const float v[] = { f.pr, f.color, f.input, f.output, f.mix, f.mode, f.noiseOn, f.noiseLevel };
+        const float v[] = { f.pr, f.color, f.input, f.output, f.mix, f.mode };
         for (int k = 0; k < (int) std::size (kIds); ++k) p.values[kIds[k]] = v[k];
         list.push_back (p);
     }
@@ -173,7 +174,7 @@ bool PresetManager::saveUser (const juce::String& rawName, juce::String& error)
     const auto dir = userFolder();
     if (! dir.isDirectory() && ! dir.createDirectory()) { error = "Can't create the preset folder"; return false; }
     juce::XmlElement xml ("AnbuPreset");
-    xml.setAttribute ("version", 1);
+    xml.setAttribute ("version", 2);
     xml.setAttribute ("plugin", "Anbu");
     for (auto& [id, value] : currentValues())
     {
@@ -186,6 +187,22 @@ bool PresetManager::saveUser (const juce::String& rawName, juce::String& error)
     rescan();
     for (auto& p : list)
         if (! p.factory && p.file == file) { setCurrent (p); break; }
+    return true;
+}
+
+bool PresetManager::renameUser (const Preset& p, const juce::String& rawName, juce::String& error)
+{
+    if (p.factory || ! p.file.existsAsFile()) { error = "Factory presets can't be renamed"; return false; }
+    const auto name = juce::File::createLegalFileName (rawName.trim());
+    if (name.isEmpty()) { error = "Type a name first"; return false; }
+    const auto target = p.file.getParentDirectory().getChildFile (name + kExt);
+    if (target.exists()) { error = "A preset with that name exists"; return false; }
+    const bool wasCurrent = currentIsUser() && apvts.state.getProperty ("presetFile").toString() == p.file.getFullPathName();
+    if (! p.file.moveFileTo (target)) { error = "Can't rename the file"; return false; }
+    rescan();
+    if (wasCurrent)
+        for (auto& q : list)
+            if (! q.factory && q.file == target) { setCurrent (q); break; }
     return true;
 }
 

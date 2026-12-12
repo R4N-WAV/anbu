@@ -1,0 +1,123 @@
+ok    extreme settings, fs  22050, OS 1, low lat: finite, peak +37.6 dBFS
+ok    extreme settings, fs  22050, OS 1, linear: finite, peak +37.6 dBFS
+ok    extreme settings, fs  22050, OS 2, low lat: finite, peak +38.4 dBFS
+ok    extreme settings, fs  22050, OS 2, linear: finite, peak +38.1 dBFS
+ok    extreme settings, fs  22050, OS 4, low lat: finite, peak +38.4 dBFS
+ok    extreme settings, fs  22050, OS 4, linear: finite, peak +38.2 dBFS
+ok    extreme settings, fs  22050, OS 8, low lat: finite, peak +39.0 dBFS
+ok    extreme settings, fs  22050, OS 8, linear: finite, peak +38.3 dBFS
+ok    extreme settings, fs  32000, OS 1, low lat: finite, peak +39.2 dBFS
+ok    extreme settings, fs  32000, OS 1, linear: finite, peak +39.2 dBFS
+ok    extreme settings, fs  32000, OS 2, low lat: finite, peak +38.2 dBFS
+ok    extreme settings, fs  32000, OS 2, linear: finite, peak +38.2 dBFS
+ok    extreme settings, fs  32000, OS 4, low lat: finite, peak +39.2 dBFS
+ok    extreme settings, fs  32000, OS 4, linear: finite, peak +38.3 dBFS
+ok    extreme settings, fs  32000, OS 8, low lat: finite, peak +39.4 dBFS
+ok    extreme settings, fs  32000, OS 8, linear: finite, peak +38.4 dBFS
+ok    extreme settings, fs  44100, OS 1, low lat: finite, peak +39.5 dBFS
+ok    extreme settings, fs  44100, OS 1, linear: finite, peak +39.5 dBFS
+ok    extreme settings, fs  44100, OS 2, low lat: finite, peak +39.3 dBFS
+ok    extreme settings, fs  44100, OS 2, linear: finite, peak +38.3 dBFS
+ok    extreme settings, fs  44100, OS 4, low lat: finite, peak +40.3 dBFS
+ok    extreme settings, fs  44100, OS 4, linear: finite, peak +38.6 dBFS
+ok    extreme settings, fs  44100, OS 8, low lat: finite, peak +40.1 dBFS
+ok    extreme settings, fs  44100, OS 8, linear: finite, peak +38.5 dBFS
+ok    extreme settings, fs  48000, OS 1, low lat: finite, peak +39.9 dBFS
+ok    extreme settings, fs  48000, OS 1, linear: finite, peak +39.9 dBFS
+ok    extreme settings, fs  48000, OS 2, low lat: finite, peak +39.9 dBFS
+ok    extreme settings, fs  48000, OS 2, linear: finite, peak +38.3 dBFS
+ok    extreme settings, fs  48000, OS 4, low lat: finite, peak +40.8 dBFS
+ok    extreme settings, fs  48000, OS 4, linear: finite, peak +38.7 dBFS
+ok    extreme settings, fs  48000, OS 8, low lat: finite, peak +40.4 dBFS
+ok    extreme settings, fs  48000, OS 8, linear: finite, peak +38.6 dBFS
+ok    extreme settings, fs  88200, OS 1, low lat: finite, peak +42.3 dBFS
+ok    extreme settings, fs  88200, OS 1, linear: finite, peak +42.2 dBFS
+ok    extreme settings, fs  88200, OS 2, low lat: finite, peak +46.6 dBFS
+ok    extreme settings, fs  88200, OS 2, linear: finite, peak +38.5 dBFS
+ok    extreme settings, fs  88200, OS 4, low lat: finite, peak +45.4 dBFS
+ok    extreme settings, fs  88200, OS 4, linear: finite, peak +38.7 dBFS
+ok    extreme settings, fs  88200, OS 8, low lat: finite, peak +44.2 dBFS
+ok    extreme settings, fs  88200, OS 8, linear: finite, peak +38.9 dBFS
+ok    extreme settings, fs  96000, OS 1, low lat: finite, peak +43.8 dBFS
+ok    extreme settings, fs  96000, OS 1, linear: finite, peak +43.8 dBFS
+ok    extreme settings, fs  96000, OS 2, low lat: finite, peak +48.3 dBFS
+ok    extreme settings, fs  96000, OS 2, linear: finite, peak +38.5 dBFS
+ok    extreme settings, fs  96000, OS 4, low lat: finite, peak +46.8 dBFS
+ok    extreme settings, fs  96000, OS 4, linear: finite, peak +38.5 dBFS
+ok    extreme settings, fs  96000, OS 8, low lat: finite, peak +45.3 dBFS
+ok    extreme settings, fs  96000, OS 8, linear: finite, peak +38.9 dBFS
+ok    extreme settings, fs 176400, OS 1, low lat: finite, peak +50.6 dBFS
+ok    extreme settings, fs 176400, OS 1, linear: finite, peak +50.6 dBFS
+ok    extreme settings, fs 176400, OS 2, low lat: finite, peak +50.0 dBFS
+ok    extreme settings, fs 176400, OS 2, linear: finite, peak +38.2 dBFS
+ok    extreme settings, fs 176400, OS 4, low lat: finite, peak +50.4 dBFS
+ok    extreme settings, fs 176400, OS 4, linear: finite, peak +38.3 dBFS
+ok    extreme settings, fs 176400, OS 8, low lat: finite, peak +46.5 dBFS
+ok    extreme settings, fs 176400, OS 8, linear: finite, peak +34.0 dBFS
+ok    extreme settings, fs 192000, OS 1, low lat: finite, peak +51.2 dBFS
+ok    extreme settings, fs 192000, OS 1, linear: finite, peak +51.2 dBFS
+ok    extreme settings, fs 192000, OS 2, low lat: finite, peak +49.7 dBFS
+ok    extreme settings, fs 192000, OS 2, linear: finite, peak +38.3 dBFS
+ok    extreme settings, fs 192000, OS 4, low lat: finite, peak +49.6 dBFS
+ok    extreme settings, fs 192000, OS 4, linear: finite, peak +38.3 dBFS
+ok    extreme settings, fs 192000, OS 8, low lat: finite, peak +45.9 dBFS
+ok    extreme settings, fs 192000, OS 8, linear: finite, peak +33.9 dBFS
+ok    random block sizes vs fixed, OS 1: difference -72.5 dB
+ok    random block sizes vs fixed, OS 2: difference -72.4 dB
+ok    random block sizes vs fixed, OS 4: difference -70.9 dB
+ok    random block sizes vs fixed, OS 8: difference -72.9 dB
+ok    mono layout: finite, peak -14.0 dBFS
+ok    silence in, silence out below 16-bit level (from 1 s after the signal): peak -95.7 dBFS
+ok    GR meter at rest after silence (PR 100): 0.00 dB
+ok    20 s of silence processed in 1136 ms (no denormal stall)
+ok    PR 0 / Color 0 / OS off: output vs input -33.3 dB (EQ + curvature only)
+ok    Mix 0 delay, OS 1 low lat: measured 0, reported 0 samples
+ok    Mix 0 delay, OS 1 linear: measured 0, reported 0 samples
+ok    Mix 0 delay, OS 2 low lat: measured 3, reported 3 samples
+ok    Mix 0 delay, OS 2 linear: measured 49, reported 49 samples
+ok    Mix 0 delay, OS 4 low lat: measured 4, reported 4 samples
+ok    Mix 0 delay, OS 4 linear: measured 61, reported 61 samples
+ok    Mix 0 delay, OS 8 low lat: measured 5, reported 5 samples
+ok    Mix 0 delay, OS 8 linear: measured 65, reported 65 samples
+ok    bypass delay: measured 61, reported 61 samples
+ok    Bypass, OS 1 low lat: delayed copy of the input, max error 0.0e+00
+ok    Mix 0, OS 1 low lat: delayed copy of the input, max error 0.0e+00
+ok    Bypass, OS 1 linear: delayed copy of the input, max error 0.0e+00
+ok    Mix 0, OS 1 linear: delayed copy of the input, max error 0.0e+00
+ok    Bypass, OS 2 low lat: delayed copy of the input, max error 0.0e+00
+ok    Mix 0, OS 2 low lat: delayed copy of the input, max error 0.0e+00
+ok    Bypass, OS 2 linear: delayed copy of the input, max error 0.0e+00
+ok    Mix 0, OS 2 linear: delayed copy of the input, max error 0.0e+00
+ok    Bypass, OS 4 low lat: delayed copy of the input, max error 0.0e+00
+ok    Mix 0, OS 4 low lat: delayed copy of the input, max error 0.0e+00
+ok    Bypass, OS 4 linear: delayed copy of the input, max error 0.0e+00
+ok    Mix 0, OS 4 linear: delayed copy of the input, max error 0.0e+00
+ok    Bypass, OS 8 low lat: delayed copy of the input, max error 0.0e+00
+ok    Mix 0, OS 8 low lat: delayed copy of the input, max error 0.0e+00
+ok    Bypass, OS 8 linear: delayed copy of the input, max error 0.0e+00
+ok    Mix 0, OS 8 linear: delayed copy of the input, max error 0.0e+00
+ok    Bypass parameter: passes the input, delay 61, reported 61 samples
+ok    Bypass on/off on a running sine: largest step 0.033 (crossfaded)
+ok    Auto Gain with Mix 0: delayed copy of the input, max error 0.0e+00
+ok    Auto Gain, PR 80 Color 60 In +6 Compress: loudness out - in -0.02 dB (1-2 s after the change), +0.077 dB (6-12 s after); correction +20.6 dB
+ok    Auto Gain, PR 30 Color 25 In -6 Compress: loudness out - in +0.01 dB (1-2 s after the change), +0.029 dB (6-12 s after); correction +7.1 dB
+ok    Auto Gain, PR 50 Color 100 In +0 Limit: loudness out - in -0.02 dB (1-2 s after the change), +0.056 dB (6-12 s after); correction +12.8 dB
+ok    Auto Gain, PR 100 Color 100 In +12 Limit: loudness out - in +0.46 dB (1-2 s after the change), +0.735 dB (6-12 s after); correction +30.5 dB
+ok    Auto Gain, PR 100 -> 0: output peak after the change +3.2 dBFS (input peak +1.8 dBFS)
+ok    Auto Gain, PR 90 -> 20: output peak after the change +2.2 dBFS (input peak +1.8 dBFS)
+ok    Auto Gain, PR 80 -> 40: output peak after the change +0.8 dBFS (input peak +1.8 dBFS)
+ok    Auto Gain through 5 s of silence: correction held (+18.25 -> +18.23 dB), finite
+ok    factory presets: 33 load exactly and are not marked modified
+ok    a changed setting marks the preset modified
+ok    user preset: save, load, name kept with the session, delete
+ok    automation storm: finite, peak +9.9 dBFS
+ok    state save / restore round trip
+ok    garbage state ignored
+ok    re-prepare 44.1 kHz/64 -> 96 kHz/2048
+info  CPU at 48 kHz, 4x OS, stereo: 8.8 % of one core
+
+ALL CHECKS PASSED (0 failed)
+
+real	0m45.848s
+user	0m45.454s
+sys	0m0.084s

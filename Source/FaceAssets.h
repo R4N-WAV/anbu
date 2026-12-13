@@ -27,4 +27,9 @@ inline constexpr Toggle toggles[1] = {
 inline constexpr Rect meterFace { 152, 244, 216, 108 };
 inline constexpr float pivotX = 260.0f, pivotY = 350.0f, scaleRadius = 72.0f, span = 0.8377580409572782f;  // span: radians each side
 inline constexpr Rect pivotRect { 240, 330, 40, 40 };
+// the rendered needle (needle.png) at needleRefDb (pointing straight up); its shadow (needle_shadow.png) is the
+// same footprint blurred by the rig's penumbra, offset by shadowDx / shadowDy and darkening by shadowDepth (fitted)
+inline constexpr float needleX = 246.5000f, needleY = 258.5000f, needleW = 27.0000f, needleH = 85.5000f, needleRefDb = 10.0f;
+inline constexpr float shadowDx = 1.7425f, shadowDy = 1.7425f, shadowDepth = 1.0000f;  // key shadow: blur sigma 0.434; fit RMS 0.0330
+inline constexpr float occlusionDepth = 0.4807f;  // the blade shading the fill (needle_occlusion.png, sigma 3.22)
 }

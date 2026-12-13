@@ -147,13 +147,29 @@ def part_lamps():
         save_png(np.concatenate([a, (al * 255 + 0.5).astype(np.uint8)[..., None]], -1), f'lamp_{lid}.png')
         print('lamp', lid, flush=True)
 
+def _lin(a8):
+    c = a8.astype(np.float64) / 255.0
+    return np.where(c <= 0.04045, c / 12.92, ((c + 0.055) / 1.055) ** 2.4)
+
+def _srgb8(lin):
+    a = np.clip(lin, 0, 1)
+    return (np.where(a <= 0.0031308, a * 12.92, 1.055 * np.power(a, 1 / 2.4) - 0.055) * 255 + 0.5).astype(np.uint8)
+
+NEEDLE_REF_DB = 10.0      # the needle is rendered pointing straight up (10 dB), then rotated about the pivot
+
 def part_meter():
-    # geometry from the builder
+    """beta.2 meter layers, all from the rig:
+       pivot.png         the pivot dome and rivet (crop of the face, alpha = the dome)
+       needle.png        the rendered needle at 10 dB (vertical), matted against the same render without it
+       needle_shadow.png the needle's shadow footprint, blurred by the fitted penumbra (alpha only, black)
+       glass.png         the glass pane: Fresnel reflection of the rig's softbox, lit and dark edges (RGBA)
+       The shadow offset, depth and blur are FITTED to the rig's own shadow (render with / without the needle)."""
+    from scipy import ndimage, optimize
     T.METER.clear()
     render_region((0, 0, W, 8), rest_state(), 1)                  # runs the builder once (cheap strip) to fill METER
-    m = T.METER
-    fx, fy, fw, fh = m['face']; px, py = m['pivot']; cr = m['pivot_r']
-    # pivot cover: crop of the rest face around the cover, alpha = cover disc inside the face
+    m = dict(T.METER)
+    fx, fy, fw, fh = m['face']; px, py = m['pivot']; cr = m['pivot_r']; R = m['radius']
+    # ---- pivot cover: crop of the rest face around the dome, alpha = the dome inside the face
     region = region_around(px, py, cr + 4)
     img = render_region(region, rest_state())
     rect = (int(px - cr - 2), int(py - cr - 2), int(2 * cr + 4), int(2 * cr + 4))
@@ -163,15 +179,96 @@ def part_meter():
     disc = np.clip((cr + 0.5 - np.hypot(X - px, Y - py)) * KO, 0, 1)
     inside = np.clip((fy + fh - 2 - Y) * KO + 0.5, 0, 1)
     save_png(np.concatenate([a, ((disc * inside) * 255 + 0.5).astype(np.uint8)[..., None]], -1), 'pivot.png')
-    # glass: white with the sheen as alpha (studies.glass_sheen's formula)
+    # ---- needle: two renders of the meter window, with and without the needle (same samples, same rig)
+    win = (int(fx), int(fy), int(fw), int(fh))
+    st_n = rest_state(); st_n['needle'] = NEEDLE_REF_DB
+    A_ = _lin(render_region(win, st_n, max(SAMPLES, 128)))
+    B_ = _lin(render_region(win, rest_state(), max(SAMPLES, 128)))
+    yy, xx = np.mgrid[0:A_.shape[0], 0:A_.shape[1]].astype(np.float64)
+    Xd, Yd = win[0] + (xx + 0.5) / KO, win[1] + (yy + 0.5) / KO
+    class _S:
+        k = KO * 4
+        @staticmethod
+        def cov(d): return np.clip(0.5 - d * _S.k, 0, 1)
+    def cov_ss(ox, oy):                                   # 4x4 supersampled geometric coverage at output resolution
+        acc = 0
+        for i in range(4):
+            for j in range(4):
+                mm, _, _ = T.needle_mask(_S, Xd + (i + 0.5) / (4 * KO) - 0.5 / KO + ox, Yd + (j + 0.5) / (4 * KO) - 0.5 / KO + oy, px, py, 0.0, R)
+                acc = acc + mm
+        return acc / 16.0
+    alpha = cov_ss(0, 0)
+    under_dome = np.hypot(Xd - px, Yd - py) < cr + 0.5
+    alpha[under_dome] = 0.0                               # the dome covers the root (drawn above the needle)
+    # colour: the render where the needle fully covers the pixel; at the edges the nearest interior colour
+    core = alpha > 0.85
+    idx = ndimage.distance_transform_edt(~core, return_distances=False, return_indices=True)
+    col = A_[idx[0], idx[1]]
+    # ---- shadow: darkening ratio outside the needle, fitted by a shifted, blurred footprint
+    ratio = np.clip(A_.mean(2) / np.maximum(B_.mean(2), 1e-6), 0, 1.2)
+    fitmask = (alpha < 0.01) & ~under_dome & (np.hypot(Xd - px, Yd - py) < R + 14) & (np.hypot(Xd - px, Yd - py) > cr + 2)
+    foot = cov_ss(0, 0); foot[under_dome] = 1.0 * (np.hypot(Xd - px, Yd - py) > 4)[under_dome] * foot[under_dome]
+    # two physical terms: the key's shadow, displaced along the rig's key direction (upper left, 45 degrees: equal
+    # x and y offset, so one parameter), and the blade's occlusion of the fill (centred, wide, shallow)
+    def model(p):
+        off, sig, dep, aosig, aodep = p
+        f = ndimage.gaussian_filter(ndimage.shift(foot, (off * KO, off * KO), order=1), max(sig, 0.05) * KO)
+        ao = ndimage.gaussian_filter(foot, max(aosig, 0.2) * KO)
+        return (1 - dep * f) * (1 - aodep * ao / max(ao.max(), 1e-9))
+    def res(p): return (model(p) - ratio)[fitmask]
+    fit = optimize.least_squares(res, [2.4, 0.4, 0.8, 4.0, 0.12], bounds=([0.0, 0.05, 0.0, 0.5, 0.0], [6, 4, 1.0, 20, 0.6]))
+    soff, ssig, sdep, aosig, aodep = (float(v) for v in fit.x)
+    sdx = sdy = soff
+    rms = float(np.sqrt(np.mean(fit.fun ** 2)))
+    print(f'needle shadow fit: key offset ({sdx:.2f}, {sdy:.2f}) units, blur sigma {ssig:.2f}, depth {sdep:.3f}; '
+          f'fill occlusion sigma {aosig:.2f} depth {aodep:.3f}; RMS {rms:.4f}', flush=True)
+    # sprites, cropped to the needle's box (design units, 2 px per unit)
+    ys, xs = np.nonzero(alpha > 0.002)
+    pad = int(np.ceil((max(ssig, aosig) * 3 + soff + 1) * KO))
+    y0, y1, x0, x1 = max(0, ys.min() - pad), min(alpha.shape[0], ys.max() + pad + 1), max(0, xs.min() - pad), min(alpha.shape[1], xs.max() + pad + 1)
+    nrgba = np.concatenate([_srgb8(col[y0:y1, x0:x1]), (alpha[y0:y1, x0:x1] * 255 + 0.5).astype(np.uint8)[..., None]], -1)
+    save_png(nrgba, 'needle.png')
+    sh = ndimage.gaussian_filter(foot, ssig * KO)[y0:y1, x0:x1]
+    srgba = np.zeros(sh.shape + (4,), np.uint8); srgba[..., 3] = (np.clip(sh, 0, 1) * 255 + 0.5).astype(np.uint8)
+    save_png(srgba, 'needle_shadow.png')
+    aog = ndimage.gaussian_filter(foot, aosig * KO); aog = aog / max(aog.max(), 1e-9)
+    argba = np.zeros(sh.shape + (4,), np.uint8); argba[..., 3] = (np.clip(aog[y0:y1, x0:x1], 0, 1) * 255 + 0.5).astype(np.uint8)
+    save_png(argba, 'needle_occlusion.png')
+    nrect = (win[0] + x0 / KO, win[1] + y0 / KO, (x1 - x0) / KO, (y1 - y0) / KO)
+    # ---- glass: a pane slightly domed (2 units of sag over the window), 4 % Fresnel at normal incidence,
+    #      reflecting the rig's softbox (upper left, the key of hw.render) and a dark room; lit top / left edge,
+    #      dark bottom / right edge where the pane meets the lip; a faint uniform veil
     Wp, Hp = int(fw * KO), int(fh * KO)
-    yy, xx = np.mgrid[0:Hp, 0:Wp].astype(np.float32) / KO
-    dd = (xx * 0.35 + yy) / (fh + fw * 0.35)
-    s = 0.09 * np.clip(1 - dd / 0.5, 0, 1) ** 1.6 + np.exp(-((yy - 0.22 * fh - xx * 0.10) / (0.05 * fh)) ** 2) * 0.035
-    s += 0.10 * np.exp(-yy / 1.2) * np.clip(1 - xx / fw, 0.3, 1)
-    rgba = np.zeros((Hp, Wp, 4), np.float32); rgba[..., :3] = 1.0; rgba[..., 3] = np.clip(s, 0, 1)
-    save_png((rgba * 255 + 0.5).astype(np.uint8), 'glass.png')
-    return dict(face=(fx, fy, fw, fh), pivot=(px, py), radius=m['radius'], span=m['span'], pivot_r=cr, pivot_rect=rect)
+    gy, gx = np.mgrid[0:Hp, 0:Wp].astype(np.float64) / KO
+    u, v = (gx - fw / 2) / (fw / 2), (gy - fh / 2) / (fh / 2)
+    sag = 2.0
+    nx, ny = -u * sag / (fw / 2) * 2, -v * sag / (fh / 2) * 2          # surface slope of the dome
+    # reflected view direction (camera looks along -z): r = d - 2 (d.n) n with n ~ (nx, ny, 1)
+    n = np.stack([nx, ny, np.ones_like(nx)], -1); n /= np.linalg.norm(n, axis=-1, keepdims=True)
+    d = np.array([0, 0, -1.0]); r = d - 2 * (n @ d)[..., None] * n
+    key = np.array([-0.5, -0.5, 0.7071]); key /= np.linalg.norm(key)
+    # the softbox as a soft disc of 0.35 rad around the key; seen at grazing through the dome's slope
+    ang = np.arccos(np.clip(r @ key, -1, 1))
+    box = np.clip((0.95 - ang) / 0.35, 0, 1) ** 2
+    refl = 0.04 * (0.10 + 3.2 * box)                                     # Fresnel 4 %, room 0.1, softbox radiance 3.2
+    # a soft-edged rectangular softbox reflection band, upper left (what a flat pane shows of a large window)
+    band = np.exp(-(((gx * 0.45 + gy) - 0.30 * fh) / (0.16 * fh)) ** 2) * np.clip(1 - gx / (0.85 * fw), 0, 1)
+    refl = refl + 0.085 * band
+    # the inner lip seen in the pane near its edges (a dark reflected frame, softer than the edge itself)
+    edge_t = np.exp(-gy / 1.0) * np.clip(1.15 - gx / fw, 0, 1)          # the pane's top edge catching the key
+    edge_l = np.exp(-gx / 1.0) * np.clip(1.15 - gy / fh, 0, 1)
+    lit = 0.42 * edge_t + 0.30 * edge_l
+    dark = 0.35 * (np.exp(-(fh - gy) / 1.6) + np.exp(-(fw - gx) / 1.6)) + 0.10 * (np.exp(-gy / 6.0) + np.exp(-gx / 6.0)) * 0.5  # bottom / right: the lip's shade in the glass
+    white = np.clip(refl + lit, 0, 1)
+    rgba = np.zeros((Hp, Wp, 4), np.float64)
+    # white light added where it reflects, black where the edge is dark: premultiplied into one RGBA layer
+    a_w, a_k = white, np.clip(dark, 0, 0.6)
+    A_tot = np.clip(a_w + a_k * (1 - a_w), 0, 1)
+    rgba[..., :3] = (a_w / np.maximum(A_tot, 1e-6))[..., None]
+    rgba[..., 3] = A_tot
+    save_png((np.clip(rgba, 0, 1) * 255 + 0.5).astype(np.uint8), 'glass.png')
+    return dict(face=(fx, fy, fw, fh), pivot=(px, py), radius=R, span=m['span'], pivot_r=cr, pivot_rect=rect,
+                needle_rect=nrect, needle_ref=NEEDLE_REF_DB, shadow=(sdx, sdy, ssig, sdep, rms, aosig, aodep))
 
 def manifest():
     """render provenance (Data Pack 8.6.5): renderer source and binary, scene sources, settings, every asset's hash"""
@@ -221,6 +318,12 @@ def header(meter):
     L.append(f'inline constexpr Rect meterFace {{ {int(f[0])}, {int(f[1])}, {int(f[2])}, {int(f[3])} }};')
     L.append(f'inline constexpr float pivotX = {float(p[0])!r}f, pivotY = {float(p[1])!r}f, scaleRadius = {float(meter["radius"])!r}f, span = {float(meter["span"])!r}f;  // span: radians each side')
     L.append(f'inline constexpr Rect pivotRect {{ {pr[0]}, {pr[1]}, {pr[2]}, {pr[3]} }};')
+    nr = meter['needle_rect']; sd = meter['shadow']
+    L.append('// the rendered needle (needle.png) at needleRefDb (pointing straight up); its shadow (needle_shadow.png) is the')
+    L.append('// same footprint blurred by the rig\'s penumbra, offset by shadowDx / shadowDy and darkening by shadowDepth (fitted)')
+    L.append(f'inline constexpr float needleX = {float(nr[0]):.4f}f, needleY = {float(nr[1]):.4f}f, needleW = {float(nr[2]):.4f}f, needleH = {float(nr[3]):.4f}f, needleRefDb = {float(meter["needle_ref"]):.1f}f;')
+    L.append(f'inline constexpr float shadowDx = {sd[0]:.4f}f, shadowDy = {sd[1]:.4f}f, shadowDepth = {sd[3]:.4f}f;  // key shadow: blur sigma {sd[2]:.3f}; fit RMS {sd[4]:.4f}')
+    L.append(f'inline constexpr float occlusionDepth = {sd[6]:.4f}f;  // the blade shading the fill (needle_occlusion.png, sigma {sd[5]:.2f})')
     L.append('}')
     open(HDR, 'w').write('\n'.join(L) + '\n')
 

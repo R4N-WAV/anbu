@@ -17,16 +17,16 @@
  "sources": {
   "tools/hw/render.cpp": "fe2c1b572c8b777332e07ff47c98e0aff1ed384829057c7cd2149c7ebbcfc05e",
   "tools/hw/hw.py": "4ca40339fbe96a9c2c1a3280a9a35dbdd48e03095e9b61c75d32d35923e30ca3",
-  "tools/face/assets.py": "19d0f43fbef66dd19ce420143ce98c87d142cc6fc17717b7399dfbc9d472698d",
+  "tools/face/assets.py": "b70154601f46b1bd85ab0466adc92ffacdd154586ff30840f91f6f9968cd368f",
   "tools/face/studies.py": "8ff39c36bc2297556c48300cd48ff50287230cf1ee241e224263050155bb75d7",
-  "tools/face/studies3.py": "5d136bcc1b18de624a8dc4423c8d38a6d459b4bccb1572053cb0e91f2d6cb526",
+  "tools/face/studies3.py": "ec6854539e69d2add0d8896353a69aec026e58b55373f54d8130ee86133bfe8f",
   "tools/face/strip.py": "89aaa1883af4641f9d893fcf023cf5814e679217f33960c0e340e2ccb32200d4"
  },
  "assets": {
-  "bg.jpg": "e95e0f9b06fbcece9c38390feae43dcc72617cb7db2835a1c9d21a7a61d88408",
+  "bg.jpg": "ac2f70cfa2626ad72977d9360674915a73e6aec6e7913dec306ddc0866954675",
   "btn_compress.png": "b2db312a92abee7092c07dd28685ea564b6a5ca5c0ca5a28bdb075ce99b2606d",
   "btn_limit.png": "191f9c41e98b73e5be9e07882bf346ba1d0fdf282e6c9393bb5d67f6a96dae98",
-  "glass.png": "ab835fb3c1b3ad89e4d860724523c8d4e1544a5823dda034d01b41b2b9964a2f",
+  "glass.png": "d34f037ab9f3ec67f4e061f7a39cd2b0f18d422c5cd63c4482402df4b0c59058",
   "knob_color.jpg": "c09f196eeff663ca1e82c7890acbb68398dc19bd449e875b108a5babab3e293a",
   "knob_input.jpg": "e6bec8e44b7ddb2e4bcf4465f92cc64e4becfafd55d211420431f16008d39b5c",
   "knob_mix.jpg": "5a6b3632ebaad623c95baca6cecd4521cd0d9dc443d101f9a2a83c4b2569a000",
@@ -35,7 +35,10 @@
   "lamp_auto.png": "17a553d636017e96571035ffeec3eccfad5943039c4b0e7efc124859eec8baad",
   "lamp_compress.png": "098643df4b247db37bd337053c58957afb822b8b322e340c042c8ff4fabcfac1",
   "lamp_limit.png": "caa09581b5d8e756a51ec5d8ab25d6675f50c6ab422635ad1dc26855ecc79bd7",
-  "pivot.png": "7a1a6369a8853e113799779ceb621e4ce94fb7b8a2fb40d03f7185367e7f4339",
+  "needle.png": "602eec60c50ec7b69f221ad1ddb51253d6c3a10ceeccbb91d1e295dd68cbf380",
+  "needle_occlusion.png": "a74a5a432d057bfac67de8ff70c275afe103f3b782b2c2c4425616debb0ecbc5",
+  "needle_shadow.png": "e2b3d33a4f7ca6cc4757777deb1c2974bacad8f9bfd9276a431bf22760106bdd",
+  "pivot.png": "dd3d2be6367429920f1095601431e9f2813c05e12869a04066eae125b7e131cb",
   "toggle_auto.jpg": "a2c37e4f880df0a1c590a4618965273c09ef5bd94da174be81f3a5184174d61f"
  }
 }

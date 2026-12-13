@@ -483,6 +483,9 @@ public:
         bg = &lib->get ("bg_jpg");
         pivot = &lib->get ("pivot_png");
         glass = &lib->get ("glass_png");
+        needle = &lib->get ("needle_png");
+        needleShadow = &lib->get ("needle_shadow_png");
+        occlusion = &lib->get ("needle_occlusion_png");
         auto& ap = proc.apvts;
         for (const auto& k : FA::knobs)
         {
@@ -508,20 +511,30 @@ public:
         drawArt (g, *bg, getLocalBounds().toFloat());
         for (auto& b : buttons) b->paintLamp (g);
         autoSwitch->paintLamp (g);
-        // GR needle (live), its soft shadow on the dial, then the pivot cover and the glass over it
+        // GR meter, all layers rendered in the face's rig (tools/face/assets.py part_meter): the needle's occlusion of the
+        // fill (turns with it), its key-light shadow (turns with it but keeps the light's fixed offset), the rendered
+        // needle, the pivot dome over its root, then the glass pane over everything
         const auto faceR = R (FA::meterFace);
         g.saveState();
         g.reduceClipRegion (faceR.toNearestInt());
+        g.setImageResamplingQuality (juce::Graphics::highResamplingQuality);
         const float a = -FA::span + 2.0f * FA::span * (1.0f - juce::jlimit (-0.3f, 20.6f, needleDb) / 20.0f);
-        const auto rot = juce::AffineTransform::rotation (a, FA::pivotX, FA::pivotY);
-        juce::Path nd;
-        nd.startNewSubPath (FA::pivotX, FA::pivotY - 6.0f); nd.lineTo (FA::pivotX, FA::pivotY - FA::scaleRadius - 6.0f);
-        g.setColour (juce::Colours::black.withAlpha (0.10f));
-        g.strokePath (nd, juce::PathStrokeType (3.2f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded), rot.translated (3.5f, 3.5f));
-        g.setColour (juce::Colours::black.withAlpha (0.16f));
-        g.strokePath (nd, juce::PathStrokeType (1.8f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded), rot.translated (2.5f, 2.5f));
-        g.setColour (juce::Colour (0xff141010));
-        g.strokePath (nd, juce::PathStrokeType (1.1f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded), rot);
+        const float ppu = anbu::ui::devicePixelsPerUnit (g);
+        auto place = [&] (Art& art, float dx, float dy, float opacity)
+        {
+            const auto& img = art.at (ppu);
+            if (! img.isValid()) return;
+            const auto t = juce::AffineTransform::scale (FA::needleW / (float) img.getWidth(), FA::needleH / (float) img.getHeight())
+                               .translated (FA::needleX, FA::needleY)
+                               .rotated (a, FA::pivotX, FA::pivotY)
+                               .translated (dx, dy);
+            g.setOpacity (opacity);
+            g.drawImageTransformed (img, t);
+            g.setOpacity (1.0f);
+        };
+        place (*occlusion, 0.0f, 0.0f, FA::occlusionDepth);
+        place (*needleShadow, FA::shadowDx, FA::shadowDy, FA::shadowDepth);
+        place (*needle, 0.0f, 0.0f, 1.0f);
         g.restoreState();
         drawArt (g, *pivot, R (FA::pivotRect));
         drawArt (g, *glass, faceR);
@@ -553,7 +566,7 @@ private:
     AnbuEditor& editor;
     AnbuProcessor& proc;
     juce::SharedResourcePointer<anbu::ui::ArtLibrary> lib;
-    Art *bg = nullptr, *pivot = nullptr, *glass = nullptr;
+    Art *bg = nullptr, *pivot = nullptr, *glass = nullptr, *needle = nullptr, *needleShadow = nullptr, *occlusion = nullptr;
     std::vector<std::unique_ptr<Knob>> knobs;
     std::vector<std::unique_ptr<Button>> buttons;
     std::unique_ptr<Toggle> autoSwitch;

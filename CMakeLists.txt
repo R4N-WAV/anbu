@@ -36,7 +36,7 @@ endif()
 
 # 4 UI KIT (design system: top bar, preset menu, control behaviour, typography, vendor metadata).
 # Pinned to kit 1.4.0. A local checkout can be given with -DFOUR_UI_KIT_DIR=<path>.
-set(FOUR_UI_KIT_SHA e4726fa4d917f0c111735a4ca9f34fbbe90eacd4)   # kit 1.5.0 (proposed, branch claude/laughing-cori-xumalm)
+set(FOUR_UI_KIT_SHA 8bdbd35ac7606585ab0ab4f8bddad0792478912f)   # kit 1.6.0 proposed on top of 1.5.0 (smoked-glass bar), branch claude/laughing-cori-xumalm
 if(NOT FOUR_UI_KIT_DIR)
     include(FetchContent)
     FetchContent_Declare(FourUiKit

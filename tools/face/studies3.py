@@ -149,8 +149,25 @@ def screw3(sc, cx, cy, a):
     sc.put(sl, m, h=dome - 1.4 * slot, alb=lin([150, 148, 150]), rough=0.3, metal=1.0)
     sc.put(sl, m * slot, alb=hexc('201c1c'), rough=0.7, metal=0.2)
 
+NEEDLE_Z = 3.4        # the needle blade stands this far above the dial (design units)
+
+def needle_mask(sc, X, Y, px, py, a, R):
+    """coverage of the tapered needle blade at angle a (radians from vertical, clockwise): from under the pivot dome
+    (r = 4) to the tip (R + 7), 2.1 units wide at the root, 0.55 at the tip"""
+    ux, uy = math.sin(a), -math.cos(a)
+    dx, dy = X - px, Y - py
+    along = dx * ux + dy * uy
+    across = np.abs(-dx * uy + dy * ux)
+    t = np.clip((along - 4.0) / (R + 3.0), 0, 1)
+    half = 1.05 - 0.775 * t
+    d = np.maximum(across - half, np.maximum(4.0 - along, along - (R + 7.0)))
+    return sc.cov(d), across / np.maximum(half, 1e-3), t
+
 def meter3(sc, x, y, w, h, gr_db, well=True):
-    """the moving-coil GR meter, deeper: bakelite housing 9 units proud, dial recessed 5 units into it"""
+    """beta.2 moving-coil GR meter, as real hardware behind glass: a bakelite housing 12 units proud, the dial 11 units
+    down behind a chamfered lip (the rig's key and AO shade the recess), a pivot dome, a mechanical zero-adjust
+    screw. The needle (gr_db not None) is a tapered enamel blade NEEDLE_Z above the dial, rendered for the needle
+    sprite only (tools/face/assets.py part_meter); the glass is a separate physical layer."""
     if well:   # a recessed well in the plate around the housing
         g = sc.grid(x - 10, y - 10, x + w + 10, y + h + 10)
         sl, X, Y = g
@@ -160,13 +177,19 @@ def meter3(sc, x, y, w, h, gr_db, well=True):
     sl, X, Y = g
     d = sd_rrect(X, Y, x, y, w, h, 12)
     base = PH - (3.0 if well else 0.0)
-    sc.put(sl, np.clip(0.5 - d * sc.k, 0, 1), h=base + 9.0 * bevel(d, 5.0), alb=lin([22, 20, 22]), rough=0.16)
+    top = base + 12.0
+    sc.put(sl, np.clip(0.5 - d * sc.k, 0, 1), h=base + 12.0 * bevel(d, 5.0), alb=lin([22, 20, 22]), rough=0.18)
     fx, fy, fw, fh = x + 12, y + 12, w - 24, h - 24
+    # the opening: a 2.5-unit chamfered lip (satin black, catches the key at the upper left), then a straight wall
+    dl = sd_rrect(X, Y, fx - 2.5, fy - 2.5, fw + 5, fh + 5, 6.5)
+    lip = np.clip(0.5 - dl * sc.k, 0, 1)
+    sc.put(sl, lip, h=top - 2.6 * np.clip((dl + 2.5) / 2.5, 0, 1) ** 0.8, alb=lin([30, 28, 30]), rough=0.30)
     di = sd_rrect(X, Y, fx, fy, fw, fh, 4)
     mi = np.clip(0.5 - di * sc.k, 0, 1)
-    face_h = base + 4.0
+    face_h = base + 1.0                                     # 11 units below the housing top
     t = np.clip(np.hypot((X - (fx + fw / 2)) / (0.75 * fw), (Y - (fy + fh)) / (1.1 * fh)), 0, 1)[..., None]
-    sc.put(sl, mi, h=face_h + 5.0 * (1 - np.clip(-di / 1.2, 0, 1)), alb=hexc('efe6cf') * (1 - 0.10 * t), rough=0.75)
+    # a cream card, very slightly warmer toward the edges (aged lacquer), no texture at all
+    sc.put(sl, mi, h=face_h + 0.0 * di, alb=hexc('efe6cf') * (1 - 0.07 * t) * np.array([1.0, 0.995, 0.985]), rough=0.78)
     inside = np.clip(0.5 - sd_rrect(X, Y, fx + 2, fy + 2, fw - 4, fh - 4, 3) * sc.k, 0, 1)
     px, py = fx + fw / 2, fy + fh - 2
     R = fh - 36
@@ -187,22 +210,28 @@ def meter3(sc, x, y, w, h, gr_db, well=True):
     full = np.maximum(full, sc.text_mask(items))
     sc.ink(full, hexc('201814'), raise_h=0.0, rough=0.7)
     sc.put(sl, red * inside, alb=hexc('9a2a26'), rough=0.6)
-    if gr_db is None:
-        S.GLASS.append((fx, fy, fw, fh)); el('GR meter', 'display', x, y, w, h)
-        cr = 18; rp = np.hypot(X - px, Y - py)
-        sc.put(sl, np.clip(0.5 - (rp - cr) * sc.k, 0, 1) * inside, h=face_h + 5.0 * np.sqrt(np.clip(1 - (rp / cr) ** 2, 0, 1)), alb=lin([18, 16, 18]), rough=0.16)
-        METER.update(face=(fx, fy, fw, fh), pivot=(px, py), radius=R, span=span, pivot_r=cr, face_h=face_h)
-        return
-    a = angle(gr_db)
-    sh = ndimage.gaussian_filter(seg(a, 6, R + 6, 2.0).astype(np.float32), 1.4 * sc.k)
-    sh = np.roll(np.roll(sh, int(3.5 * sc.k), 0), int(3.5 * sc.k), 1)
-    sc.alb[sl] *= (1 - 0.45 * (sh * inside)[..., None])
-    sc.put(sl, seg(a, 6, R + 6, 1.0) * inside, h=face_h + 2.0, alb=hexc('141010'), rough=0.4)
-    cr = 18
-    rp = np.hypot(X - px, Y - py)
-    sc.put(sl, np.clip(0.5 - (rp - cr) * sc.k, 0, 1) * inside, h=face_h + 5.0 * np.sqrt(np.clip(1 - (rp / cr) ** 2, 0, 1)), alb=lin([18, 16, 18]), rough=0.16)
+    if gr_db is not None and gr_db != 'none':
+        # the needle: black enamel, a faint ridge along its length, standing NEEDLE_Z above the card
+        m, u, tt = needle_mask(sc, X, Y, px, py, angle(float(gr_db)), R)
+        ridge = np.sqrt(np.clip(1 - u ** 2, 0, 1))
+        sc.put(sl, m * inside, h=face_h + NEEDLE_Z + 0.35 * ridge, alb=hexc('121010'), rough=0.34)
+    # the pivot dome (bakelite) with a small brass rivet, over the needle's root
+    cr = 18; rp = np.hypot(X - px, Y - py)
+    sc.put(sl, np.clip(0.5 - (rp - cr) * sc.k, 0, 1) * inside, h=face_h + 6.0 * np.sqrt(np.clip(1 - (rp / cr) ** 2, 0, 1)), alb=lin([18, 16, 18]), rough=0.20)
+    rv = np.hypot(X - px, Y - (py - 5.0))
+    sc.put(sl, np.clip(0.5 - (rv - 2.4) * sc.k, 0, 1) * inside, h=face_h + 6.2 + 0.8 * np.sqrt(np.clip(1 - (rv / 2.4) ** 2, 0, 1)),
+           alb=lin([190, 160, 96]), rough=0.25, metal=1.0)
+    # mechanical zero adjust: a small slotted screw in the housing under the dial
+    zx, zy, zr = px, y + h - 6.0, 3.4
+    rz = np.hypot(X - zx, Y - zy)
+    mz = np.clip(0.5 - (rz - zr) * sc.k, 0, 1)
+    slot = np.clip(0.5 - (np.abs(X - zx) - 0.45) * sc.k, 0, 1) * (np.abs(Y - zy) < zr - 0.8)
+    sc.put(sl, mz, h=top - 0.6 + 1.0 * np.sqrt(np.clip(1 - (rz / zr) ** 2, 0, 1)) - 0.9 * slot, alb=lin([150, 148, 150]), rough=0.3, metal=1.0)
+    sc.put(sl, mz * slot, alb=hexc('201c1c'), rough=0.7, metal=0.2)
     S.GLASS.append((fx, fy, fw, fh))
     el('GR meter', 'display', x, y, w, h)
+    METER.update(face=(fx, fy, fw, fh), pivot=(px, py), radius=R, span=span, pivot_r=cr, face_h=face_h, needle_z=NEEDLE_Z,
+                 opening=(fx - 2.5, fy - 2.5, fw + 5, fh + 5))
 
 def scale_ring(sc, cx, cy, r0, n, major, items, nums, rnum, lens=(7, 4), widths=(1.3, 0.8)):
     m = S.ticks(sc, cx, cy, r0, n, major, lens, widths)

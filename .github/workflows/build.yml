@@ -1,7 +1,7 @@
 name: Build Anbu (Windows + Mac)
 
 # Runs on every push, and manually: Actions tab -> "Build Anbu (Windows + Mac)" -> "Run workflow".
-# Builds on main that pass every check are published as the "latest" GitHub release.
+# Releases come only from the publish job below (a version tag, a manual run, or .github/r4n/release.json).
 on:
   push:
   workflow_dispatch:
@@ -85,8 +85,9 @@ jobs:
           }
           if (-not (Test-Path $iscc)) { throw "Inno Setup not found" }
           Write-Output "Inno Setup $((Get-Item $iscc).VersionInfo.ProductVersion)"
-          $version = (Select-String -Path CMakeLists.txt -Pattern 'project\(Anbu VERSION ([0-9.]+)').Matches[0].Groups[1].Value
-          & $iscc "/DAppVersion=$version" "/DPluginDir=$PWD\dist" "/DOutDir=$PWD\installer" packaging\windows\anbu.iss
+          $num = (Select-String -Path CMakeLists.txt -Pattern 'project\(Anbu VERSION ([0-9.]+)').Matches[0].Groups[1].Value
+          $version = (Select-String -Path CMakeLists.txt -Pattern 'set\(ANBU_RELEASE_VERSION "([0-9][0-9A-Za-z.-]*)"\)').Matches[0].Groups[1].Value
+          & $iscc "/DAppVersion=$version" "/DNumVersion=$num" "/DPluginDir=$PWD\dist" "/DOutDir=$PWD\installer" packaging\windows\anbu.iss
           if ($LASTEXITCODE -ne 0) { throw "ISCC failed" }
           Get-ChildItem installer
 
@@ -126,7 +127,7 @@ jobs:
           if (-not (Test-Path $bin)) { throw "not installed: $bin" }
           if (Test-Path "$vst\Contents\stale") { throw "the old version was not replaced" }
           if ((Get-FileHash $bin).Hash -ne (Get-FileHash "dist\Anbu.vst3\Contents\x86_64-win\Anbu.vst3").Hash) { throw "installed file differs" }
-          $un = "${env:ProgramFiles}\R4N\Anbu\unins000.exe"
+          $un = "${env:ProgramFiles}\4 Audio\Anbu\unins000.exe"
           if (-not (Test-Path $un)) { throw "uninstaller missing" }
           if (Get-ChildItem "$env:CommonProgramFiles\VST3" -Filter "unins*") { throw "uninstaller files in the VST3 folder" }
           Write-Output "installed OK"
@@ -223,8 +224,8 @@ jobs:
         run: |
           set -e
           killall -9 AudioComponentRegistrar 2>/dev/null || true
-          auval -a | grep -i "R4Nx" || true
-          auval -strict -v aufx Anb1 R4Nx
+          auval -a | grep -i "4Aud" || true
+          auval -strict -v aufx Anb1 4Aud
 
       - name: Validate VST3 and AU with pluginval
         run: |
@@ -242,7 +243,7 @@ jobs:
         continue-on-error: true
         run: |
           build/AnbuSnapshot_artefacts/Release/AnbuSnapshot panel-mac.png 2
-          build/AnbuSnapshot_artefacts/Release/AnbuSnapshot analyser-mac.png 1 analyser
+          build/AnbuSnapshot_artefacts/Release/AnbuSnapshot menu-mac.png 1 menu
 
       - name: Keep the snapshot
         if: always()
@@ -289,8 +290,8 @@ jobs:
         run: |
           set -e
           killall -9 AudioComponentRegistrar 2>/dev/null || true
-          auval -a | grep -i "R4Nx" || true
-          auval -strict -v aufx Anb1 R4Nx
+          auval -a | grep -i "4Aud" || true
+          auval -strict -v aufx Anb1 4Aud
 
       - name: Validate VST3 and AU with pluginval
         run: |
@@ -338,7 +339,7 @@ jobs:
           RELEASE_VERSION: ${{ inputs.release }}
           PRODUCT_ID: r4n.anbu
           DISPLAY_NAME: Anbu
-          DESCRIPTION: "Optical leveler with a console colour stage, made for vocals: smooths a performance like an opto cell and thickens it with silky harmonics."
+          DESCRIPTION: "Optical leveller with a colour stage, made for vocals: smooths a performance like an opto cell and thickens it with harmonics. A 500-series strip by 4 Audio."
           CATEGORY: Effect
           FAMILY: inno
           UNINSTALL_KEY: "{A7C4E1B2-3D5F-4A69-8B0E-2F1D9C6A4E57}_is1"
@@ -347,5 +348,6 @@ jobs:
           ZIP: build-out/Anbu-VST3-Windows.zip
           EXTRA_ASSETS: "build-out/Anbu-macOS.zip=Anbu-{version}-macOS.zip"
           VERSION_FILE: CMakeLists.txt
-          VERSION_REGEX: 'project\(Anbu VERSION ([0-9][0-9A-Za-z.-]*)'
+          VERSION_REGEX: 'set\(ANBU_RELEASE_VERSION "([0-9][0-9A-Za-z.-]*)"\)'
+          NOTES_FILE: .github/r4n/notes.md
         run: bash .github/r4n/publish.sh

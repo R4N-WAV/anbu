@@ -334,6 +334,7 @@ void AnbuProcessor::getStateInformation (juce::MemoryBlock& destData)
     state.setProperty ("schemaVersion", kSchemaVersion, nullptr);
     state.setProperty ("engineRevision", kEngineRevision, nullptr);
     state.setProperty ("meterOut", uiMeterOut, nullptr);
+    state.setProperty ("uiScale", uiScale, nullptr);
     if (auto xml = state.createXml()) copyXmlToBinary (*xml, destData);
 }
 
@@ -344,6 +345,7 @@ void AnbuProcessor::setStateInformation (const void* data, int sizeInBytes)
         {
             apvts.replaceState (juce::ValueTree::fromXml (*xml));
             uiMeterOut = (bool) apvts.state.getProperty ("meterOut", false);
+            uiScale = (float) (double) apvts.state.getProperty ("uiScale", 0.0);
             presets.restoreFromState();
         }
 }

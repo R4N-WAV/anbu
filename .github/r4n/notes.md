@@ -1,0 +1,6 @@
+- New look: a slim 500-series strip in ivory and oxblood, with a real needle meter and the new top bar for presets, A/B and bypass.
+- At high Peak Reduction, kicks and 808s no longer jump out over the vocal.
+- Limit now really holds the peaks (never above −1 dBFS), even with Output turned up.
+- Auto Gain keeps the level steady and no longer jumps up when you turn Peak Reduction down.
+- Color does more in the middle of its range, and Color 0 is clean. Noise, oversampling and the analyzer are gone.
+- Beta: Anbu 2 replaces Anbu 1.0, and projects saved with 1.0 will not find it.

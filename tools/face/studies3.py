@@ -156,6 +156,12 @@ def meter3(sc, x, y, w, h, gr_db, well=True):
     full = np.maximum(full, sc.text_mask(items))
     sc.ink(full, hexc('201814'), raise_h=0.0, rough=0.7)
     sc.put(sl, red * inside, alb=hexc('9a2a26'), rough=0.6)
+    if gr_db is None:
+        S.GLASS.append((fx, fy, fw, fh)); el('GR meter', 'display', x, y, w, h)
+        cr = 18; rp = np.hypot(X - px, Y - py)
+        sc.put(sl, np.clip(0.5 - (rp - cr) * sc.k, 0, 1) * inside, h=face_h + 5.0 * np.sqrt(np.clip(1 - (rp / cr) ** 2, 0, 1)), alb=lin([18, 16, 18]), rough=0.16)
+        METER.update(face=(fx, fy, fw, fh), pivot=(px, py), radius=R, span=span, pivot_r=cr, face_h=face_h)
+        return
     a = angle(gr_db)
     sh = ndimage.gaussian_filter(seg(a, 6, R + 6, 2.0).astype(np.float32), 1.4 * sc.k)
     sh = np.roll(np.roll(sh, int(3.5 * sc.k), 0), int(3.5 * sc.k), 1)
@@ -273,7 +279,7 @@ def build(sc, variant):
         sc.ink(sc.text_mask([dict(font=F_CAT8, size=46, text='அன்பு', x=W / 2, y=170, baseline=True)]), CREAMINK, raise_h=0.0, rough=0.45)
         items_c.append(label('note', 'OPTICAL  LEVELLER', W / 2, 194))
         el('Header band', 'wordmark', 64, 104, W - 128, 104)
-    meter3(sc, 140, 232, 240, 132, 6.0, well=variant != 'kolam')
+    meter3(sc, 140, 232, 240, 132, ST.get('needle', 6.0), well=variant != 'kolam')
     # ---- DYNAMICS: Peak Reduction with the mode buttons beside it
     if variant == 'kolam': section3(sc, 60, 404, W - 120, 0, 'DYNAMICS', items, rules, frame=False)
     elif variant != 'dials': section3(sc, 28, 404, W - 56, 272, 'DYNAMICS', items, rules)
@@ -282,9 +288,9 @@ def build(sc, variant):
     if variant == 'dials': dial_plate(sc, pr[0], pr[1], 108, DIAL)
     tgt, tit = (rules_c, items_c) if variant == 'dials' else (rules, items)
     tgt[:] = np.maximum(tgt, scale_ring(sc, pr[0], pr[1], 76, 21, set(range(0, 21, 2)), tit, [(v / 100, str(v)) for v in range(0, 101, 20)], 94))
-    capped_knob3(sc, pr[0], pr[1], pr[2], -135 + 270 * 0.4, base=PH + (1.4 if variant == 'dials' else 0)); el('Peak Reduction', 'control', pr[0] - 64, pr[1] - 64, 128, 128)
+    if ST.get('knobs', True): capped_knob3(sc, pr[0], pr[1], pr[2], -135 + 270 * ST.get('pr', 0.4), base=PH + (1.4 if variant == 'dials' else 0)); el('Peak Reduction', 'control', pr[0] - 64, pr[1] - 64, 128, 128)
     for name, by, on in (('COMPRESS', 508, True), ('LIMIT', 588, False)):
-        push_button3(sc, 396, by, 14, on); jewel3(sc, 356, by, on)
+        on = ST.get(name, on); push_button3(sc, 396, by, 14, on); jewel3(sc, 356, by, ST.get('lamp_' + name, on))
         items.append(label('switchLabel', name, 396, by + 32)); el(name.title(), 'control', 378, by - 18, 36, 36)
     # ---- GAIN & TONE: Input, Color, Output in signal order
     y1 = 700
@@ -310,7 +316,7 @@ def build(sc, variant):
         else:
             ti2 += [label('rangeLabel', ends[0], kx + (rr + 14) * math.sin(a0) - 2, ry - (rr + 14) * math.cos(a0) + 4, anchor='r'),
                     label('rangeLabel', ends[1], kx + (rr + 14) * math.sin(a1) + 2, ry - (rr + 14) * math.cos(a1) + 4, anchor='l')]
-        capped_knob3(sc, kx, ry, D, -135 + 270 * pos, base=PH + (1.4 if variant == 'dials' else (2.4 if lower_on_ox else 0)))
+        if ST.get('knobs', True): capped_knob3(sc, kx, ry, D, -135 + 270 * ST.get(name, pos), base=PH + (1.4 if variant == 'dials' else (2.4 if lower_on_ox else 0)))
         el(name.title(), 'control', int(kx - D / 2), int(ry - D / 2), D, D)
     # ---- BLEND: Mix and Auto Gain
     y2 = 964
@@ -328,11 +334,11 @@ def build(sc, variant):
     else:
         ti3 += [label('rangeLabel', 'DRY', 176 + 62 * math.sin(a0) - 2, my - 62 * math.cos(a0) + 4, anchor='r'),
                 label('rangeLabel', 'WET', 176 + 62 * math.sin(a1) + 2, my - 62 * math.cos(a1) + 4, anchor='l')]
-    capped_knob3(sc, 176, my, 72, 135, base=PH + (1.4 if variant == 'dials' else (2.4 if lower_on_ox else 0))); el('Mix', 'control', 140, my - 36, 72, 72)
+    if ST.get('knobs', True): capped_knob3(sc, 176, my, 72, -135 + 270 * ST.get('MIX', 1.0), base=PH + (1.4 if variant == 'dials' else (2.4 if lower_on_ox else 0))); el('Mix', 'control', 140, my - 36, 72, 72)
     lower_items.append(label('controlLabel', 'AUTO GAIN', 344, my - 48 - 30))
     old = hw.PLATE_H
     if lower_on_ox: hw.PLATE_H = PH + 2.4
-    push_button3(sc, 344, my, 14, False); jewel3(sc, 344, my + 36, False)
+    push_button3(sc, 344, my, 14, ST.get('AUTO', False)); jewel3(sc, 344, my + 36, ST.get('lamp_AUTO', False))
     hw.PLATE_H = old
     el('Auto Gain', 'control', 326, my - 18, 36, 36)
     if variant == 'kolam': kolam_border(sc, 28, rules)
@@ -344,6 +350,8 @@ def build(sc, variant):
     return dict(plateBase='#ebe3cf', inkMode='dark')
 
 VARIANTS = ['frames', 'twotone', 'dials', 'kolam']
+ST = {}       # plugin asset state (tools/face/assets.py); empty = the study defaults
+METER = {}    # meter geometry for the editor
 
 if __name__ == '__main__':
     binary, work, outdir = sys.argv[1:4]

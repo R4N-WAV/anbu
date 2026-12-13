@@ -83,7 +83,8 @@ public:
     //   meterGrDb : gain reduction shown on the needle: optical cell (re idle) plus, in Limit, the sample guard (dB)
     //   meterOutDb: output level for the OUT needle position, 0 on the scale = -18 dBFS RMS
     std::atomic<float> meterGrDb { 0.0f }, meterOutDb { -100.0f }, meterAgDb { 0.0f }, meterGuardDb { 0.0f };
-    bool uiMeterOut = false;                 // needle shows output instead of GR (saved with the session)
+    bool uiMeterOut = false;                 // (kept in the state for later; the v2 meter shows GR)
+    float uiScale = 0.0f;                    // editor size relative to the 520 x 1240 design (0 = fit the screen); saved
 
     // ---- harness-only options (never parameters, never saved). Apply before prepareToPlay.
     struct LabOptions

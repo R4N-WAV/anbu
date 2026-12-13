@@ -45,8 +45,8 @@ component_pkg() {   # <payload dir> <pkg id> <install location> <scripts dir> <o
     pkgbuild --root "$1" --component-plist "$work/components.plist" --identifier "$2" --version "$version" \
              --install-location "$3" --scripts "$4" "$5"
 }
-component_pkg "$work/vst3" com.r4n.anbu.vst3 /Library/Audio/Plug-Ins/VST3 "$here/scripts-vst3" "$work/pkgs/Anbu-VST3.pkg"
-component_pkg "$work/au" com.r4n.anbu.au /Library/Audio/Plug-Ins/Components "$here/scripts-au" "$work/pkgs/Anbu-AU.pkg"
+component_pkg "$work/vst3" com.fouraudio.anbu.vst3 /Library/Audio/Plug-Ins/VST3 "$here/scripts-vst3" "$work/pkgs/Anbu-VST3.pkg"
+component_pkg "$work/au" com.fouraudio.anbu.au /Library/Audio/Plug-Ins/Components "$here/scripts-au" "$work/pkgs/Anbu-AU.pkg"
 
 sed "s/@VERSION@/$version/g" "$here/distribution.xml" > "$work/distribution.xml"
 productbuild --distribution "$work/distribution.xml" --package-path "$work/pkgs" --resources "$here/resources" \

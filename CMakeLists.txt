@@ -8,6 +8,9 @@ if(CMAKE_HOST_APPLE)
 endif()
 
 project(Anbu VERSION 2.0.0 LANGUAGES C CXX)
+# The release label (what the launcher and the installer show). project() only takes numbers, so a pre-release
+# suffix lives here; .github/workflows/build.yml publishes exactly this version.
+set(ANBU_RELEASE_VERSION "2.0.0-beta.1")
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -32,8 +35,8 @@ else()
 endif()
 
 # 4 UI KIT (design system: top bar, preset menu, control behaviour, typography, vendor metadata).
-# Pinned to kit 1.1.0. A local checkout can be given with -DFOUR_UI_KIT_DIR=<path>.
-set(FOUR_UI_KIT_SHA b03e342cd4d2647b382362c4acaa20fd6f76710b)
+# Pinned to kit 1.4.0. A local checkout can be given with -DFOUR_UI_KIT_DIR=<path>.
+set(FOUR_UI_KIT_SHA 193f2b4916724b6e8b5700a98e08e882937c12c3)   # kit 1.4.0
 if(NOT FOUR_UI_KIT_DIR)
     include(FetchContent)
     FetchContent_Declare(FourUiKit
@@ -46,6 +49,7 @@ juce_add_module(${FOUR_UI_KIT_DIR}/juce/four_ui)
 include(${FOUR_UI_KIT_DIR}/generated/metadata/Anbu.cmake)    # vendor 4 Audio, code 4Aud, com.fouraudio.anbu, categories
 
 set(ANBU_COMMON_DEFS
+    ANBU_VERSION_STRING="${ANBU_RELEASE_VERSION}"
     JUCE_WEB_BROWSER=0
     JUCE_USE_CURL=0
     JUCE_REPORT_APP_USAGE=0
@@ -63,8 +67,9 @@ if(APPLE)
     list(APPEND ANBU_FORMATS AU)
 endif()
 
-# Panel art (rendered by tools/hw) and fonts (Catamaran + Barlow Semi Condensed, OFL), compiled into the plugin
-file(GLOB ANBU_GUI_FILES CONFIGURE_DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/Resources/ui/* ${CMAKE_CURRENT_SOURCE_DIR}/Resources/hw/*)
+# The rendered face (tools/face/assets.py) and, when the owner has supplied them, the two colour versions of the 4
+# (made by the kit's tools/make_mark_variants.py; private, not in git: Resources/brand/mark_4_white.png, mark_4_black.png)
+file(GLOB ANBU_GUI_FILES CONFIGURE_DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/Resources/face/* ${CMAKE_CURRENT_SOURCE_DIR}/Resources/brand/*.png)
 juce_add_binary_data(AnbuGui HEADER_NAME BinaryData.h NAMESPACE BinaryData SOURCES ${ANBU_GUI_FILES})
 set_target_properties(AnbuGui PROPERTIES POSITION_INDEPENDENT_CODE ON)
 

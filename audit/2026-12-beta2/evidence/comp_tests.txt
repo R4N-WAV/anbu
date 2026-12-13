@@ -1,0 +1,51 @@
+[beta1] settled r at 1 kHz -12 dBFS vs PR: 0:0.00 5:0.01 10:0.02 15:0.05 20:0.36 25:3.24 30:5.40 35:7.37 40:9.17 45:10.95 50:12.80 55:14.42 60:16.11 65:17.85 70:19.64 75:21.45 80:22.92 85:24.40 90:25.89 95:27.38 100:28.89
+[beta1] matched PR: 3 dB -> PR 25 (3.24 dB), 6 dB -> PR 31 (5.81 dB), 10 dB -> PR 42 (9.88 dB)
+[beta1] ladder PR 31: -48:0.06 -45:0.06 -42:0.06 -39:0.06 -36:0.06 -33:0.06 -30:0.06 -27:0.06 -24:0.10 -21:0.30 -18:1.11 -15:3.17 -12:5.81 -9:8.16 -6:10.34 -3:12.60
+[beta1]   local slope d(out)/d(in): 1.00 1.00 1.00 1.00 1.00 1.00 1.00 0.99 0.96 0.83 0.52 0.22 0.17 0.24 0.26 0.25
+[beta1]  3 dB PR 25 hold    50 ms: r_end  3.05  attack 10/50/90    1.0/   4.0/  32.0 ms  recovery 50/90  143.0/ 971.0 ms  resid 50ms:2.23 250ms:1.19 500ms:0.76 1s:0.33 2s:0.09 5s:0.05 10s:0.05 30s:0.05
+[beta1]  3 dB PR 25 hold   250 ms: r_end  3.24  attack 10/50/90    1.0/   4.0/  32.0 ms  recovery 50/90  132.0/ 942.0 ms  resid 50ms:2.33 250ms:1.20 500ms:0.76 1s:0.33 2s:0.09 5s:0.05 10s:0.05 30s:0.05
+[beta1]  3 dB PR 25 hold  1000 ms: r_end  3.24  attack 10/50/90    1.0/   4.0/  32.0 ms  recovery 50/90  132.0/ 942.0 ms  resid 50ms:2.33 250ms:1.20 500ms:0.76 1s:0.33 2s:0.09 5s:0.05 10s:0.05 30s:0.05
+[beta1]  3 dB PR 25 hold  8000 ms: r_end  3.24  attack 10/50/90    1.0/   4.0/  32.0 ms  recovery 50/90  132.0/ 942.0 ms  resid 50ms:2.33 250ms:1.20 500ms:0.76 1s:0.33 2s:0.09 5s:0.05 10s:0.05 30s:0.05
+[beta1]  6 dB PR 31 hold    50 ms: r_end  5.52  attack 10/50/90    1.0/   4.0/  30.0 ms  recovery 50/90  157.0/1010.0 ms  resid 50ms:4.22 250ms:2.22 500ms:1.41 1s:0.61 2s:0.14 5s:0.06 10s:0.06 30s:0.06
+[beta1]  6 dB PR 31 hold   250 ms: r_end  5.81  attack 10/50/90    1.0/   4.0/  30.0 ms  recovery 50/90  145.0/ 983.0 ms  resid 50ms:4.36 250ms:2.24 500ms:1.42 1s:0.61 2s:0.14 5s:0.06 10s:0.06 30s:0.06
+[beta1]  6 dB PR 31 hold  1000 ms: r_end  5.81  attack 10/50/90    1.0/   4.0/  30.0 ms  recovery 50/90  145.0/ 983.0 ms  resid 50ms:4.36 250ms:2.24 500ms:1.42 1s:0.61 2s:0.14 5s:0.06 10s:0.06 30s:0.06
+[beta1]  6 dB PR 31 hold  8000 ms: r_end  5.81  attack 10/50/90    1.0/   4.0/  30.0 ms  recovery 50/90  145.0/ 983.0 ms  resid 50ms:4.36 250ms:2.24 500ms:1.42 1s:0.61 2s:0.14 5s:0.06 10s:0.06 30s:0.06
+[beta1] 10 dB PR 42 hold    50 ms: r_end  9.47  attack 10/50/90    1.0/   3.0/  26.0 ms  recovery 50/90  111.0/ 872.0 ms  resid 50ms:6.86 250ms:3.02 500ms:1.88 1s:0.83 2s:0.20 5s:0.08 10s:0.08 30s:0.08
+[beta1] 10 dB PR 42 hold   250 ms: r_end  9.88  attack 10/50/90    1.0/   3.0/  26.0 ms  recovery 50/90  103.0/ 848.0 ms  resid 50ms:6.88 250ms:3.03 500ms:1.89 1s:0.83 2s:0.20 5s:0.08 10s:0.08 30s:0.08
+[beta1] 10 dB PR 42 hold  1000 ms: r_end  9.88  attack 10/50/90    1.0/   3.0/  26.0 ms  recovery 50/90  103.0/ 848.0 ms  resid 50ms:6.88 250ms:3.03 500ms:1.89 1s:0.83 2s:0.20 5s:0.08 10s:0.08 30s:0.08
+[beta1] 10 dB PR 42 hold  8000 ms: r_end  9.88  attack 10/50/90    1.0/   3.0/  26.0 ms  recovery 50/90  103.0/ 848.0 ms  resid 50ms:6.88 250ms:3.03 500ms:1.89 1s:0.83 2s:0.20 5s:0.08 10s:0.08 30s:0.08
+[beta1] two 500 ms bursts at PR 31, mean r over the first 50 ms of each: gap 50ms: 4.77->5.57 gap 200ms: 4.77->5.12 gap 750ms: 4.77->4.87 gap 2000ms: 4.77->4.78
+[beta2] settled r at 1 kHz -12 dBFS vs PR: 0:0.00 5:0.01 10:0.02 15:0.05 20:0.36 25:3.24 30:5.40 35:7.37 40:9.17 45:10.95 50:12.80 55:14.42 60:16.11 65:17.85 70:19.64 75:21.45 80:22.92 85:24.40 90:25.89 95:27.38 100:28.89
+[beta2] matched PR: 3 dB -> PR 25 (3.24 dB), 6 dB -> PR 31 (5.81 dB), 10 dB -> PR 42 (9.88 dB)
+[beta2] ladder PR 31: -48:0.06 -45:0.06 -42:0.06 -39:0.06 -36:0.06 -33:0.06 -30:0.06 -27:0.06 -24:0.10 -21:0.30 -18:1.11 -15:3.17 -12:5.81 -9:8.16 -6:10.34 -3:12.60
+[beta2]   local slope d(out)/d(in): 1.00 1.00 1.00 1.00 1.00 1.00 1.00 0.99 0.96 0.83 0.52 0.22 0.17 0.24 0.26 0.25
+[beta2]  3 dB PR 25 hold    50 ms: r_end  3.05  attack 10/50/90    1.0/   4.0/  32.0 ms  recovery 50/90  143.0/ 971.0 ms  resid 50ms:2.23 250ms:1.19 500ms:0.76 1s:0.33 2s:0.09 5s:0.05 10s:0.05 30s:0.05
+[beta2]  3 dB PR 25 hold   250 ms: r_end  3.24  attack 10/50/90    1.0/   4.0/  32.0 ms  recovery 50/90  132.0/ 942.0 ms  resid 50ms:2.33 250ms:1.20 500ms:0.76 1s:0.33 2s:0.09 5s:0.05 10s:0.05 30s:0.05
+[beta2]  3 dB PR 25 hold  1000 ms: r_end  3.24  attack 10/50/90    1.0/   4.0/  32.0 ms  recovery 50/90  132.0/ 942.0 ms  resid 50ms:2.33 250ms:1.20 500ms:0.76 1s:0.33 2s:0.09 5s:0.05 10s:0.05 30s:0.05
+[beta2]  3 dB PR 25 hold  8000 ms: r_end  3.24  attack 10/50/90    1.0/   4.0/  32.0 ms  recovery 50/90  132.0/ 942.0 ms  resid 50ms:2.33 250ms:1.20 500ms:0.76 1s:0.33 2s:0.09 5s:0.05 10s:0.05 30s:0.05
+[beta2]  6 dB PR 31 hold    50 ms: r_end  5.52  attack 10/50/90    1.0/   4.0/  30.0 ms  recovery 50/90  157.0/1010.0 ms  resid 50ms:4.22 250ms:2.22 500ms:1.41 1s:0.61 2s:0.14 5s:0.06 10s:0.06 30s:0.06
+[beta2]  6 dB PR 31 hold   250 ms: r_end  5.81  attack 10/50/90    1.0/   4.0/  30.0 ms  recovery 50/90  145.0/ 983.0 ms  resid 50ms:4.36 250ms:2.24 500ms:1.42 1s:0.61 2s:0.14 5s:0.06 10s:0.06 30s:0.06
+[beta2]  6 dB PR 31 hold  1000 ms: r_end  5.81  attack 10/50/90    1.0/   4.0/  30.0 ms  recovery 50/90  145.0/ 983.0 ms  resid 50ms:4.36 250ms:2.24 500ms:1.42 1s:0.61 2s:0.14 5s:0.06 10s:0.06 30s:0.06
+[beta2]  6 dB PR 31 hold  8000 ms: r_end  5.81  attack 10/50/90    1.0/   4.0/  30.0 ms  recovery 50/90  145.0/ 983.0 ms  resid 50ms:4.36 250ms:2.24 500ms:1.42 1s:0.61 2s:0.14 5s:0.06 10s:0.06 30s:0.06
+[beta2] 10 dB PR 42 hold    50 ms: r_end  9.47  attack 10/50/90    1.0/   3.0/  26.0 ms  recovery 50/90  111.0/ 872.0 ms  resid 50ms:6.86 250ms:3.02 500ms:1.88 1s:0.83 2s:0.20 5s:0.08 10s:0.08 30s:0.08
+[beta2] 10 dB PR 42 hold   250 ms: r_end  9.88  attack 10/50/90    1.0/   3.0/  26.0 ms  recovery 50/90  103.0/ 848.0 ms  resid 50ms:6.88 250ms:3.03 500ms:1.89 1s:0.83 2s:0.20 5s:0.08 10s:0.08 30s:0.08
+[beta2] 10 dB PR 42 hold  1000 ms: r_end  9.88  attack 10/50/90    1.0/   3.0/  26.0 ms  recovery 50/90  103.0/ 848.0 ms  resid 50ms:6.88 250ms:3.03 500ms:1.89 1s:0.83 2s:0.20 5s:0.08 10s:0.08 30s:0.08
+[beta2] 10 dB PR 42 hold  8000 ms: r_end  9.88  attack 10/50/90    1.0/   3.0/  26.0 ms  recovery 50/90  103.0/ 848.0 ms  resid 50ms:6.88 250ms:3.03 500ms:1.89 1s:0.83 2s:0.20 5s:0.08 10s:0.08 30s:0.08
+[beta2] two 500 ms bursts at PR 31, mean r over the first 50 ms of each: gap 50ms: 4.77->5.57 gap 200ms: 4.77->5.12 gap 750ms: 4.77->4.87 gap 2000ms: 4.77->4.78
+[trial] settled r at 1 kHz -12 dBFS vs PR: 0:0.00 5:0.01 10:0.02 15:0.05 20:0.36 25:3.24 30:5.40 35:7.37 40:9.18 45:10.96 50:12.82 55:14.45 60:16.14 65:17.88 70:19.67 75:21.49 80:22.96 85:24.44 90:25.92 95:27.42 100:28.92
+[trial] matched PR: 3 dB -> PR 25 (3.24 dB), 6 dB -> PR 31 (5.81 dB), 10 dB -> PR 42 (9.89 dB)
+[trial] ladder PR 31: -48:0.06 -45:0.06 -42:0.06 -39:0.06 -36:0.06 -33:0.06 -30:0.06 -27:0.06 -24:0.10 -21:0.30 -18:1.11 -15:3.17 -12:5.81 -9:8.16 -6:10.35 -3:12.61
+[trial]   local slope d(out)/d(in): 1.00 1.00 1.00 1.00 1.00 1.00 1.00 0.99 0.96 0.83 0.52 0.22 0.17 0.24 0.26 0.25
+[trial]  3 dB PR 25 hold    50 ms: r_end  3.26  attack 10/50/90    1.0/   4.0/  11.0 ms  recovery 50/90   60.0/ 183.0 ms  resid 50ms:1.86 250ms:0.19 500ms:0.09 1s:0.07 2s:0.05 5s:0.05 10s:0.05 30s:0.05
+[trial]  3 dB PR 25 hold   250 ms: r_end  3.24  attack 10/50/90    1.0/   4.0/  11.0 ms  recovery 50/90   60.0/ 265.0 ms  resid 50ms:1.86 250ms:0.38 500ms:0.25 1s:0.18 2s:0.10 5s:0.05 10s:0.05 30s:0.05
+[trial]  3 dB PR 25 hold  1000 ms: r_end  3.24  attack 10/50/90    1.0/   4.0/  11.0 ms  recovery 50/90   76.0/1126.0 ms  resid 50ms:2.00 250ms:0.77 500ms:0.57 1s:0.40 2s:0.20 5s:0.05 10s:0.05 30s:0.05
+[trial]  3 dB PR 25 hold  8000 ms: r_end  3.24  attack 10/50/90    1.0/   4.0/  11.0 ms  recovery 50/90   95.0/1452.0 ms  resid 50ms:2.20 250ms:0.95 500ms:0.72 1s:0.50 2s:0.25 5s:0.06 10s:0.05 30s:0.05
+[trial]  6 dB PR 31 hold    50 ms: r_end  5.85  attack 10/50/90    1.0/   4.0/  12.0 ms  recovery 50/90   65.0/ 187.0 ms  resid 50ms:3.56 250ms:0.35 500ms:0.16 1s:0.11 2s:0.08 5s:0.06 10s:0.06 30s:0.06
+[trial]  6 dB PR 31 hold   250 ms: r_end  5.81  attack 10/50/90    1.0/   4.0/  12.0 ms  recovery 50/90   66.0/ 284.0 ms  resid 50ms:3.56 250ms:0.71 500ms:0.46 1s:0.32 2s:0.17 5s:0.06 10s:0.06 30s:0.06
+[trial]  6 dB PR 31 hold  1000 ms: r_end  5.81  attack 10/50/90    1.0/   4.0/  12.0 ms  recovery 50/90   83.0/1188.0 ms  resid 50ms:3.78 250ms:1.41 500ms:1.04 1s:0.72 2s:0.36 5s:0.07 10s:0.06 30s:0.06
+[trial]  6 dB PR 31 hold  8000 ms: r_end  5.81  attack 10/50/90    1.0/   4.0/  12.0 ms  recovery 50/90  102.0/1511.0 ms  resid 50ms:4.15 250ms:1.74 500ms:1.31 1s:0.91 2s:0.45 5s:0.08 10s:0.06 30s:0.06
+[trial] 10 dB PR 42 hold    50 ms: r_end  9.94  attack 10/50/90    1.0/   4.0/  12.0 ms  recovery 50/90   78.0/ 200.0 ms  resid 50ms:7.05 250ms:0.68 500ms:0.30 1s:0.22 2s:0.14 5s:0.08 10s:0.08 30s:0.08
+[trial] 10 dB PR 42 hold   250 ms: r_end  9.89  attack 10/50/90    1.0/   4.0/  12.0 ms  recovery 50/90   78.0/ 312.0 ms  resid 50ms:7.04 250ms:1.29 500ms:0.81 1s:0.57 2s:0.30 5s:0.09 10s:0.08 30s:0.08
+[trial] 10 dB PR 42 hold  1000 ms: r_end  9.89  attack 10/50/90    1.0/   4.0/  12.0 ms  recovery 50/90   97.0/1232.0 ms  resid 50ms:7.16 250ms:2.48 500ms:1.80 1s:1.25 2s:0.62 5s:0.12 10s:0.08 30s:0.08
+[trial] 10 dB PR 42 hold  8000 ms: r_end  9.89  attack 10/50/90    1.0/   4.0/  12.0 ms  recovery 50/90  116.0/1551.0 ms  resid 50ms:7.80 250ms:3.04 500ms:2.27 1s:1.57 2s:0.78 5s:0.14 10s:0.08 30s:0.08
+[trial] two 500 ms bursts at PR 31, mean r over the first 50 ms of each: gap 50ms: 5.33->5.70 gap 200ms: 5.33->5.42 gap 750ms: 5.33->5.34 gap 2000ms: 5.33->5.33

@@ -105,6 +105,9 @@ void AnbuProcessor::prepareToPlay (double sampleRate, int samplesPerBlock)
     audio.setVariant (lab.colorVariant);
     audio.prepare (fs * factor, factor);
     side.prepare (fs);
+    toneAudition.prepare (fs);
+    appliedVoicing = anbu::Voicing::forRevision (-1); appliedVoicing.asym = -1;   // forces the first applyVoicing
+    applyVoicing();
     autoGain.prepare (fs, numCh);
 
     inGain.reset (fs, 0.03); outGain.reset (fs, 0.03); mixAmt.reset (fs, 0.03);
@@ -121,10 +124,21 @@ void AnbuProcessor::prepareToPlay (double sampleRate, int samplesPerBlock)
     reset();
 }
 
+// the session's voicing (engine revision), or the harness's; only flags and fixed coefficients change, nothing is
+// allocated, and every filter of both voicings is already running warm
+void AnbuProcessor::applyVoicing()
+{
+    const auto v = lab.overrideVoicing ? lab.voicing : anbu::Voicing::forRevision (engineRev.load());
+    if (v == appliedVoicing) return;
+    control.setVoicing (v);
+    audio.setVoicing (v);
+    appliedVoicing = v;
+}
+
 void AnbuProcessor::reset()
 {
     if (os != nullptr) os->reset();
-    control.reset(); audio.reset(); side.reset(); autoGain.reset(); guard.reset();
+    control.reset(); audio.reset(); side.reset(); toneAudition.reset(); autoGain.reset(); guard.reset();
     for (auto& r : rawDelay) r.clear();
     for (auto& r : mixDryDelay) r.clear();
     for (auto& r : cellDelay) r.clear();
@@ -180,6 +194,7 @@ void AnbuProcessor::processChunk (float* L, float* R, int n, bool mono, bool hos
     }
 
     // ---- 2. parameters
+    applyVoicing();
     inGain.setTargetValue (juce::Decibels::decibelsToGain (pIn->load()));
     outGain.setTargetValue (juce::Decibels::decibelsToGain (pOut->load()));
     mixAmt.setTargetValue (pMix->load() / 100.0f);
@@ -250,7 +265,9 @@ void AnbuProcessor::processChunk (float* L, float* R, int n, bool mono, bool hos
     else
         runAudio (L, R);
 
-    side.process (L, R, n);
+    if (lab.sideLift) side.process (L, R, n);
+    toneAudition.setTarget (anbu::ToneAudition::depthFor (colorRamp.at (streamPos)));
+    toneAudition.process (L, R, n, appliedVoicing.toneAudition);   // section 4 audition: wet only, before the mix
 
     // ---- 6. mix node: Mix, manual Output trim (wet only, as in 1.0), Auto Gain (whole mix, measured before
     //         the trim and before its own gain), Limit guard depth
@@ -332,7 +349,7 @@ void AnbuProcessor::getStateInformation (juce::MemoryBlock& destData)
 {
     auto state = apvts.copyState();                       // hosts may call this from any thread: write into the copy
     state.setProperty ("schemaVersion", kSchemaVersion, nullptr);
-    state.setProperty ("engineRevision", kEngineRevision, nullptr);
+    state.setProperty ("engineRevision", engineRev.load(), nullptr);
     state.setProperty ("meterOut", uiMeterOut, nullptr);
     state.setProperty ("uiScale", uiScale, nullptr);
     if (auto xml = state.createXml()) copyXmlToBinary (*xml, destData);
@@ -344,6 +361,10 @@ void AnbuProcessor::setStateInformation (const void* data, int sizeInBytes)
         if (xml->hasTagName (apvts.state.getType()))
         {
             apvts.replaceState (juce::ValueTree::fromXml (*xml));
+            // a session keeps the engine it was saved with: beta.1 (revision 2) and anything older or untagged plays
+            // the beta.1 voicing, as beta.1 itself played them; revision 3 and newer play the current engine
+            const int rev = (int) apvts.state.getProperty ("engineRevision", kLegacyEngineRevision);
+            engineRev.store (rev >= kEngineRevision ? kEngineRevision : kLegacyEngineRevision);
             uiMeterOut = (bool) apvts.state.getProperty ("meterOut", false);
             uiScale = (float) (double) apvts.state.getProperty ("uiScale", 0.0);
             presets.restoreFromState();

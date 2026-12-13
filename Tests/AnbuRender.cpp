@@ -2,6 +2,10 @@
 // usage: AnbuRender in.f32 out.f32 key=value ...   (keys are parameter IDs, values in plain units)
 //        block=<n> sets the host block size (default 512), fs=<Hz> the sample rate (default 48000).
 //        Harness-only (not parameters): variant=A|B|C (Color), osiir=1 (IIR instead of FIR), factor=<1|2|4|8>, subfix=0|1|2.
+//        beta.2 voicing (each term on its own; see anbu::Voicing): engine=2|3 (start from beta.1 or beta.2),
+//        asym=<bit mask: 1 tone, 2 detector tone, 4 residual, 8 silk, 16 cell modulation>, colorcand=0|1|2 (beta.1 | A | B),
+//        tonea=0|1 (section 4 audition), timing=0|1 (section 6.2 trial), lowodd=<b>,
+//        au=<u> av=<v> (candidate A with fixed weights), sidelift=0 (skip the M/S side lift).
 //        Output is latency-compensated.
 #include <juce_audio_processors/juce_audio_processors.h>
 #include "PluginProcessor.h"
@@ -24,6 +28,8 @@ int main (int argc, char** argv)
     // timed changes: at=<seconds>:<id>=<value> (applied at the first block that starts at or after that time);
     // ramp=<t0>-<t1>:<id>=<v0>..<v1> moves a parameter linearly, block by block (like a knob being turned)
     struct Timed { double t0, t1; juce::String id; float v0, v1; };
+    anbu::Voicing voicing = anbu::Voicing::forRevision (AnbuProcessor::kEngineRevision);
+    bool overrideVoicing = false;
     std::vector<Timed> timed;
     for (int i = 3; i < argc; ++i)
     {
@@ -34,6 +40,15 @@ int main (int argc, char** argv)
         if (k == "osiir") { auto o = p.getLabOptions(); o.iirOversampling = v.getIntValue() != 0; p.setLabOptions (o); continue; }
         if (k == "subfix") { auto o = p.getLabOptions(); o.subFix = v.getIntValue(); p.setLabOptions (o); continue; }
         if (k == "factor") { auto o = p.getLabOptions(); o.forceFactor = v.getIntValue(); p.setLabOptions (o); continue; }
+        if (k == "sidelift") { auto o = p.getLabOptions(); o.sideLift = v.getIntValue() != 0; p.setLabOptions (o); continue; }
+        if (k == "engine") { voicing = anbu::Voicing::forRevision (v.getIntValue()); overrideVoicing = true; continue; }
+        if (k == "asym") { voicing.asym = v.getIntValue(); overrideVoicing = true; continue; }
+        if (k == "colorcand") { voicing.color = v.getIntValue(); overrideVoicing = true; continue; }
+        if (k == "tonea") { voicing.toneAudition = v.getIntValue() != 0; overrideVoicing = true; continue; }
+        if (k == "timing") { voicing.timing = v.getIntValue(); overrideVoicing = true; continue; }
+        if (k == "au") { voicing.uFix = v.getDoubleValue(); overrideVoicing = true; continue; }
+        if (k == "av") { voicing.vFix = v.getDoubleValue(); overrideVoicing = true; continue; }
+        if (k == "lowodd") { voicing.lowOdd = v.getDoubleValue(); overrideVoicing = true; continue; }
         if (k == "at" || k == "ramp")
         {
             const auto when = v.upToFirstOccurrenceOf (":", false, false), what = v.fromFirstOccurrenceOf (":", false, false);
@@ -48,6 +63,7 @@ int main (int argc, char** argv)
             prm->setValueNotifyingHost (prm->convertTo0to1 (v.getFloatValue()));
         else std::fprintf (stderr, "unknown parameter %s\n", k.toRawUTF8());
     }
+    if (overrideVoicing) { auto o = p.getLabOptions(); o.overrideVoicing = true; o.voicing = voicing; p.setLabOptions (o); }
     p.setPlayConfigDetails (2, 2, fs, block);
     p.prepareToPlay (fs, block);
     juce::MidiBuffer midi;

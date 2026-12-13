@@ -95,5 +95,9 @@ constexpr double SIDE_G = 1.2;
 constexpr EqSection LIN_EQ_L[4] = { { 0, 32.17768506, 0.5200662133, 2.346868356 }, { 1, 103.6128103, 0.2285238213, 1.708946567 }, { 1, 2945.745546, 0.1519583267, 2.796360899 }, { 2, 20000, 1.215910573, -0.4844031877 } };
 constexpr EqSection LIN_EQ_R[4] = { { 0, 43.85527521, 0.5629557641, 0.6833456376 }, { 1, 45.35346644, 1.747025947, -0.03397529672 }, { 1, 2840.423593, 0.1578263514, 2.505642677 }, { 2, 20000, 1.130084762, -0.5932698258 } };
 constexpr double LIN_EQ_G0[2] = { -2.552747163, -2.329852374 };
+// 2.0.0-beta.2: one centered tone curve for both channels, fitted to the mean dB of LIN_EQ_L and LIN_EQ_R
+// (tools/beta2/tone_eq.py: 0.0009 dB RMS on 30 Hz..16 kHz at 192 kHz, 0.013 dB at 48 kHz, 1 kHz within 0.001 dB)
+constexpr EqSection LIN_EQ_C[4] = { { 0, 36.54408672, 0.5262362428, 1.20547277 }, { 1, 116.5486348, 0.2601948943, 0.405218616 }, { 1, 2761.783083, 0.1635900387, 2.172264068 }, { 2, 20000, 0.96247796, -0.6793368713 } };
+constexpr double LIN_EQ_G0C = -1.950625762;
 } // namespace consts
 } // namespace anbu

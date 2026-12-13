@@ -66,7 +66,12 @@ public:
     void getStateInformation (juce::MemoryBlock& destData) override;
     void setStateInformation (const void* data, int sizeInBytes) override;
 
-    static constexpr int kSchemaVersion = 2, kEngineRevision = 2;
+    // schema 3 (beta.2): adds uiZoom (the window's absolute scale, see the editor) and keeps every v2 key.
+    // engineRevision: 2 = the 2.0.0-beta.1 sound (restored for sessions saved by beta.1 or earlier), 3 = beta.2.
+    static constexpr int kSchemaVersion = 3, kEngineRevision = 3, kLegacyEngineRevision = 2;
+    int getEngineRevision() const noexcept { return engineRev.load(); }
+    // one-way, on the message thread: a session restored with the beta.1 engine moves to the current one
+    void useCurrentEngine() { engineRev.store (kEngineRevision); }
 
     juce::AudioProcessorValueTreeState apvts;
     static juce::AudioProcessorValueTreeState::ParameterLayout createLayout();
@@ -93,6 +98,9 @@ public:
         bool iirOversampling = false;        // compare the low-latency IIR against the default FIR
         int forceFactor = 0;                 // 0 = the fixed policy
         int subFix = 1;                      // 0 = off (1.0 behaviour), 1 = shipped (beta 0.5), 2 = stronger (beta 1.0)
+        bool sideLift = true;                // false: skip the M/S side lift (crossfeed diagnosis only)
+        bool overrideVoicing = false;        // true: play 'voicing' whatever the session's engine revision
+        anbu::Voicing voicing;
     };
     void setLabOptions (const LabOptions& o) { lab = o; }
     const LabOptions& getLabOptions() const noexcept { return lab; }
@@ -130,6 +138,10 @@ private:
     anbu::OptoControl control;
     anbu::AudioPath audio;
     anbu::SideLift side;
+    anbu::ToneAudition toneAudition;
+    std::atomic<int> engineRev { kEngineRevision };
+    anbu::Voicing appliedVoicing;
+    void applyVoicing();
     anbu::AutoGain autoGain;
     anbu::PeakGuard guard;
 

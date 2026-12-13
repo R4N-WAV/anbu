@@ -1,6 +1,6 @@
-- New look: a slim 500-series strip in ivory and oxblood, with a real needle meter and the new top bar for presets, A/B and bypass.
-- At high Peak Reduction, kicks and 808s no longer jump out over the vocal.
-- Limit now really holds the peaks (never above −1 dBFS), even with Output turned up.
-- Auto Gain keeps the level steady and no longer jumps up when you turn Peak Reduction down.
-- Color does more in the middle of its range, and Color 0 is clean. Noise, oversampling and the analyzer are gone.
-- Beta: Anbu 2 replaces Anbu 1.0, and projects saved with 1.0 will not find it.
+- Evaluation beta for testing: the sound and the new interface are not final yet.
+- Steady stereo center: both channels now get the same coloration, so a mono vocal stays exactly in the middle.
+- Color is cleaner in its lower and middle range (about a quarter of beta.1's harmonics at 50) and reaches beta.1's 50 at 85 and its full strength at 100. Color 0 is unchanged.
+- Projects saved with beta.1 keep the beta.1 sound; the ⋯ menu offers to switch a project to the new sound.
+- The window opens at what used to be 80 %, now called 100 %. One A/B button. Knobs turn about a third slower for the same mouse movement. No highlight circle after clicking a control.
+- Re-rendered panel without the cloudy texture, a gain-reduction meter rendered as real hardware behind glass, and a two-position Auto Gain switch. The top bar sits on smoked glass.

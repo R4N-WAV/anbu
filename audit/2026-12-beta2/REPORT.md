@@ -143,7 +143,13 @@ The isolated recurrence matches the Pack's table at 44.1 / 48 / 192 kHz within o
 - The rendered needle.
 - Kit 1.5.0 approval.
 - The 4 secret for CI builds.
-- Windows CI result: see the run for `919a9e1` (pluginval, installer).
+
+**Windows/macOS CI** (run 49139611283, `f845edc`): **passed**.
+- Windows x64: VST3 built (MSVC); AnbuStress all; Beta2Unit PASS; pluginval strictness 5 SUCCESS; Inno installer built and its install/check/uninstall test passed.
+- macOS: universal build, auval and pluginval passed.
+- Publish job: "v2.0.0-beta.1 is already published; nothing to do", so no release was made.
+- Artefacts (Actions, 90 days): `Anbu-VST3-Windows`, `Anbu-Setup-Windows`, `AnbuRender-Windows`, `Anbu-macOS`.
+- These builds carry **no 4**: the `ANBU_MARK_4_PNG_B64` secret is not set.
 
 ## 4. How to reproduce
 ```

@@ -21,17 +21,30 @@ jobs:
       - name: Get source
         uses: actions/checkout@v4
 
+      - name: The 4 (owner's artwork, from the repository secret ANBU_MARK_4_PNG_B64; never committed)
+        shell: pwsh
+        env:
+          MARK_B64: ${{ secrets.ANBU_MARK_4_PNG_B64 }}
+        run: |
+          if ($env:MARK_B64) {
+            New-Item -ItemType Directory -Force -Path Resources/brand | Out-Null
+            [IO.File]::WriteAllBytes("Resources/brand/4_master.png", [Convert]::FromBase64String($env:MARK_B64))
+            Write-Output "4 master written ($((Get-Item Resources/brand/4_master.png).Length) bytes)"
+          } else { Write-Output "::warning::ANBU_MARK_4_PNG_B64 is not set: this build's top bar has no 4 (not for release)" }
+
       - name: Configure (fetches JUCE 8.0.8 automatically)
         run: cmake -S . -B build -G "Visual Studio 17 2022" -A x64 -DANBU_BUILD_TOOLS=ON
 
       - name: Build VST3 and checks (Release, 64-bit)
-        run: cmake --build build --config Release --target Anbu_VST3 AnbuStress --parallel
+        run: cmake --build build --config Release --target Anbu_VST3 AnbuStress Beta2Unit AnbuRender --parallel
 
       - name: Robustness checks
         shell: pwsh
         run: |
           & "build/AnbuStress_artefacts/Release/AnbuStress.exe" quick
           if ($LASTEXITCODE -ne 0) { throw "AnbuStress failed" }
+          & "build/Release/Beta2Unit.exe"
+          if ($LASTEXITCODE -ne 0) { throw "Beta2Unit failed" }
 
       - name: Collect plugin
         shell: pwsh
@@ -41,6 +54,9 @@ jobs:
           New-Item -ItemType Directory -Force -Path dist | Out-Null
           Copy-Item -Recurse -Force $src "dist/Anbu.vst3"
           Copy-Item INSTALL.md dist/
+          # the offline renderer, so the owner can render the beta.2 candidates on real material (tools/beta2/listening_kit.py)
+          New-Item -ItemType Directory -Force -Path dist-tools | Out-Null
+          Copy-Item "build/AnbuRender_artefacts/Release/AnbuRender.exe" dist-tools/
           Get-ChildItem -Recurse dist | Select-Object FullName, Length | Format-Table -AutoSize
 
       - name: Upload plugin as a downloadable file
@@ -48,6 +64,14 @@ jobs:
         with:
           name: Anbu-VST3-Windows
           path: dist
+          if-no-files-found: error
+          retention-days: 90
+
+      - name: Upload the offline renderer (evaluation tool, not part of the plugin)
+        uses: actions/upload-artifact@v4
+        with:
+          name: AnbuRender-Windows
+          path: dist-tools
           if-no-files-found: error
           retention-days: 90
 

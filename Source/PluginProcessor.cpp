@@ -351,7 +351,8 @@ void AnbuProcessor::getStateInformation (juce::MemoryBlock& destData)
     state.setProperty ("schemaVersion", kSchemaVersion, nullptr);
     state.setProperty ("engineRevision", engineRev.load(), nullptr);
     state.setProperty ("meterOut", uiMeterOut, nullptr);
-    state.setProperty ("uiScale", uiScale, nullptr);
+    state.setProperty ("uiScale", uiScaleExplicit ? uiScale : 0.0f, nullptr);   // absolute scale, never a label
+    state.setProperty ("uiZoomExplicit", uiScaleExplicit, nullptr);
     if (auto xml = state.createXml()) copyXmlToBinary (*xml, destData);
 }
 
@@ -367,6 +368,10 @@ void AnbuProcessor::setStateInformation (const void* data, int sizeInBytes)
             engineRev.store (rev >= kEngineRevision ? kEngineRevision : kLegacyEngineRevision);
             uiMeterOut = (bool) apvts.state.getProperty ("meterOut", false);
             uiScale = (float) (double) apvts.state.getProperty ("uiScale", 0.0);
+            // beta.1 wrote its absolute size for every session and cannot say whether it was chosen: keep that size
+            // (Reset in the settings menu goes to the new 100 %). beta.2 records the choice explicitly.
+            uiScaleExplicit = apvts.state.hasProperty ("uiZoomExplicit") ? (bool) apvts.state.getProperty ("uiZoomExplicit")
+                                                                          : uiScale > 0.0f;
             presets.restoreFromState();
         }
 }

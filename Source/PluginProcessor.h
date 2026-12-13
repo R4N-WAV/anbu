@@ -89,7 +89,8 @@ public:
     //   meterOutDb: output level for the OUT needle position, 0 on the scale = -18 dBFS RMS
     std::atomic<float> meterGrDb { 0.0f }, meterOutDb { -100.0f }, meterAgDb { 0.0f }, meterGuardDb { 0.0f };
     bool uiMeterOut = false;                 // (kept in the state for later; the v2 meter shows GR)
-    float uiScale = 0.0f;                    // editor size relative to the 520 x 1240 design (0 = fit the screen); saved
+    float uiScale = 0.0f;                    // editor size relative to the 520 x 1240 design (absolute; 0 = default); saved
+    bool uiScaleExplicit = false;            // the user chose this size (menu or resizing); otherwise reopen at the default
 
     // ---- harness-only options (never parameters, never saved). Apply before prepareToPlay.
     struct LabOptions

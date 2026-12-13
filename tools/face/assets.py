@@ -34,7 +34,9 @@ ROOT = os.path.abspath(os.path.join(HERE, '..', '..'))
 OUT = os.path.join(ROOT, 'Resources', 'face')
 HDR = os.path.join(ROOT, 'Source', 'FaceAssets.h')
 KO = hw.K_OUT
-SAMPLES = int(os.environ.get('SAMPLES', 32))
+SAMPLES = int(os.environ.get('SAMPLES', 96))         # beta.2: 96 for sprites (was 32), 160 for the face, 64 per knob frame
+BG_SAMPLES = int(os.environ.get('BG_SAMPLES', 160))
+KNOB_SAMPLES = int(os.environ.get('KNOB_SAMPLES', 64))
 VARIANT = os.environ.get('ANBU_FACE', 'twotone')   # owner 2026-12-13: "I actually meant Two-Tone"
 W, H = T.W, T.H
 
@@ -46,8 +48,10 @@ KNOBS = {  # id: cx, cy, D, frames, default (0..1), parameter
     'mix':    (176, 1060, 72, 101, 1.00, 'mix'),
 }
 STATE_KEY = {'pr': 'pr', 'input': 'INPUT', 'color': 'COLOR', 'output': 'OUTPUT', 'mix': 'MIX'}
-BUTTONS = {'compress': (396, 508, 14, 'COMPRESS'), 'limit': (396, 588, 14, 'LIMIT'), 'auto': (344, 1060, 14, 'AUTO')}
-LAMPS = {'compress': (356, 508, 6, 'COMPRESS'), 'limit': (356, 588, 6, 'LIMIT'), 'auto': (344, 1096, 6, 'AUTO')}
+BUTTONS = {'compress': (396, 508, 14, 'COMPRESS'), 'limit': (396, 588, 14, 'LIMIT')}
+LAMPS = {'compress': (356, 508, 6, 'COMPRESS'), 'limit': (356, 588, 6, 'LIMIT'), 'auto': (388, 1060, 6, 'AUTO')}
+# beta.2: Auto Gain is a two-position latching toggle; frames from OFF (0) to ON (last), rendered in the same rig
+TOGGLES = {'auto': (344, 1060, 4, 'autoGain', (318, 1028, 52, 64))}   # id: cx, cy, frames, parameter, sprite rect
 
 def rest_state():
     st = {'needle': None, 'COMPRESS': False, 'LIMIT': False, 'AUTO': False,
@@ -81,7 +85,7 @@ def save_jpg(a, name, q=93): Image.fromarray(a).save(os.path.join(OUT, name), qu
 def save_png(a, name): Image.fromarray(a).save(os.path.join(OUT, name), optimize=True)
 
 def part_bg():
-    img = render_region((0, 0, W, H), rest_state(), max(SAMPLES, 48))
+    img = render_region((0, 0, W, H), rest_state(), BG_SAMPLES)
     save_jpg(img, 'bg.jpg', 95)
     print('bg', img.shape, flush=True)
 
@@ -98,7 +102,7 @@ def part_knobs(only=None):
         frames = []
         for i in range(n):
             st = rest_state(); st[STATE_KEY[kid]] = i / (n - 1)
-            frames.append(crop(render_region(region, st, 24), region, rect))
+            frames.append(crop(render_region(region, st, KNOB_SAMPLES), region, rect))
         save_jpg(np.concatenate(frames, 0), f'knob_{kid}.jpg', 92)
         print('knob', kid, n, flush=True)
 
@@ -116,6 +120,16 @@ def part_buttons():
         al = round_alpha(a.shape[0], (r + 8.5) * KO, 1.5 * KO)
         save_png(np.concatenate([a, (al * 255 + 0.5).astype(np.uint8)[..., None]], -1), f'btn_{bid}.png')
         print('button', bid, flush=True)
+
+def part_toggles():
+    for tid, (cx, cy, n, _, rect) in TOGGLES.items():
+        region = region_around(cx, cy, max(rect[2], rect[3]) / 2 + 2)
+        frames = []
+        for i in range(n):
+            st = rest_state(); st['AUTO_POS'] = i / (n - 1); st['AUTO'] = i == n - 1
+            frames.append(crop(render_region(region, st), region, rect))
+        save_jpg(np.concatenate(frames, 0), f'toggle_{tid}.jpg', 93)
+        print('toggle', tid, n, flush=True)
 
 def lamp_rect(lid):
     cx, cy, r, _ = LAMPS[lid]
@@ -159,12 +173,29 @@ def part_meter():
     save_png((rgba * 255 + 0.5).astype(np.uint8), 'glass.png')
     return dict(face=(fx, fy, fw, fh), pivot=(px, py), radius=m['radius'], span=m['span'], pivot_r=cr, pivot_rect=rect)
 
+def manifest():
+    """render provenance (Data Pack 8.6.5): renderer source and binary, scene sources, settings, every asset's hash"""
+    import hashlib, json, platform
+    h = lambda p: hashlib.sha256(open(p, 'rb').read()).hexdigest()
+    src = {os.path.relpath(p, ROOT): h(p) for p in [os.path.join(ROOT, 'tools', 'hw', 'render.cpp'), os.path.join(ROOT, 'tools', 'hw', 'hw.py'),
+           os.path.join(HERE, 'assets.py'), os.path.join(HERE, 'studies.py'), os.path.join(HERE, 'studies3.py'), os.path.join(HERE, 'strip.py')]}
+    out = dict(design=VARIANT, renderer='tools/hw/render.cpp (height-field path tracer: key softbox upper left, hemispherical fill + AO, '
+                                        'GGX studio environment; orthographic frontal camera)', renderer_binary_sha256=h(sys.argv[1]),
+               pixels_per_unit=KO, supersampling=hw.SS, samples=dict(face=BG_SAMPLES, sprites=SAMPLES, knob_frames=KNOB_SAMPLES),
+               noise_seeds='zlib.crc32("anbu2/<field>") per procedural field (tools/face/strip.py noise)', wear_level=0,
+               plate='matte enamel, no albedo noise; fine normal texture plate_h 0.004 (beta.2 clean plate)',
+               python=platform.python_version(), numpy=np.__version__, sources=src,
+               assets={f: h(os.path.join(OUT, f)) for f in sorted(os.listdir(OUT))})
+    json.dump(out, open(os.path.join(ROOT, 'tools', 'face', 'RENDER_MANIFEST.json'), 'w'), indent=1)
+    print('manifest', len(out['assets']), 'assets', flush=True)
+
 def header(meter):
     L = ['#pragma once', '// generated by tools/face/assets.py from the rendered face (design "Two-tone"). Design units = px at 100 %;',
          '// the images are 2 px per unit.', 'namespace anbu::face', '{',
          'struct Rect { int x, y, w, h; };',
          'struct Knob { const char* id; const char* param; const char* strip; float cx, cy, diameter; int frames; Rect sprite; };',
          'struct Button { const char* id; const char* sprite; float cx, cy, radius; Rect rect; };',
+         'struct Toggle { const char* id; const char* param; const char* strip; float cx, cy; int frames; Rect sprite; };',
          f'inline constexpr int width = {W}, height = {H};',
          'inline constexpr float scale = 2.0f;']
     ks = []
@@ -182,6 +213,10 @@ def header(meter):
         rr = lamp_rect(lid)
         ls.append(f'    {{ "{lid}", "lamp_{lid}_png", {LAMPS[lid][0]}.0f, {LAMPS[lid][1]}.0f, {LAMPS[lid][2]}.0f, {{ {rr[0]}, {rr[1]}, {rr[2]}, {rr[3]} }} }}')
     L.append(f'inline constexpr Button lamps[{len(ls)}] = {{\n' + ',\n'.join(ls) + ' };')
+    ts = []
+    for tid, (cx, cy, n, param, r) in TOGGLES.items():
+        ts.append(f'    {{ "{tid}", "{param}", "toggle_{tid}_jpg", {cx}.0f, {cy}.0f, {n}, {{ {r[0]}, {r[1]}, {r[2]}, {r[3]} }} }}')
+    L.append(f'inline constexpr Toggle toggles[{len(ts)}] = {{\n' + ',\n'.join(ts) + ' };')
     f = meter['face']; p = meter['pivot']; pr = meter['pivot_rect']
     L.append(f'inline constexpr Rect meterFace {{ {int(f[0])}, {int(f[1])}, {int(f[2])}, {int(f[3])} }};')
     L.append(f'inline constexpr float pivotX = {float(p[0])!r}f, pivotY = {float(p[1])!r}f, scaleRadius = {float(meter["radius"])!r}f, span = {float(meter["span"])!r}f;  // span: radians each side')
@@ -190,15 +225,17 @@ def header(meter):
     open(HDR, 'w').write('\n'.join(L) + '\n')
 
 if __name__ == '__main__':
-    parts = sys.argv[3:] or ['bg', 'knobs', 'buttons', 'lamps', 'meter', 'header']
+    parts = sys.argv[3:] or ['bg', 'knobs', 'buttons', 'toggles', 'lamps', 'meter', 'header', 'manifest']
     os.makedirs(OUT, exist_ok=True)
     only = None
     for p in parts:
         if p.startswith('only='): only = p.split('=')[1].split(',')
     if 'bg' in parts: part_bg()
     if 'buttons' in parts: part_buttons()
+    if 'toggles' in parts: part_toggles()
     if 'lamps' in parts: part_lamps()
     meter = part_meter() if ('meter' in parts or 'header' in parts) else None
     if 'header' in parts: header(meter)
     if 'knobs' in parts: part_knobs(only)
+    if 'manifest' in parts: manifest()
     print('done', flush=True)

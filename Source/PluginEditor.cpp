@@ -109,13 +109,17 @@ void drawArt (juce::Graphics& g, Art& art, juce::Rectangle<float> dest, float al
     g.setOpacity (1.0f);
 }
 
-// the kit's focus ring: a second outline 2 px outside the control, ink at 70 % (CONTROL_BEHAVIOUR_SPEC §5)
-void focusRing (juce::Graphics& g, juce::Rectangle<float> r, bool round)
+// The kit's keyboard-focus cue (CONTROL_BEHAVIOUR_SPEC §5, TOP_BAR_SPEC §5): the bar's 75-degree cut outline,
+// 2 px outside the control, ink at 70 %. Drawn only for keyboard focus (a click never takes the focus, so no ring or
+// circle is left behind after a click: owner, beta.1 "Clicks leave a highlighted circle"). Black ink on the ivory
+// plate, white ink on the oxblood subpanel (the ink that passes contrast there).
+void focusCue (juce::Graphics& g, juce::Rectangle<float> r, bool onOxblood)
 {
-    g.setColour (juce::Colours::black.withAlpha (0.7f));
-    const auto o = r.expanded (2.0f);
-    if (round) g.drawEllipse (o, 1.0f); else g.drawRoundedRectangle (o, 4.0f, 1.0f);
+    const auto ink = onOxblood ? juce::Colours::white : juce::Colours::black;
+    four::ui::Style::drawCutFrame (g, r.expanded ((float) four::ui::topbar::kFocusOffset),
+                                   ink.withAlpha ((float) four::ui::topbar::kFocusOpacity), juce::Colours::transparentBlack, true);
 }
+constexpr float kOxbloodTop = 690.0f;   // design units: the oxblood subpanel starts here (tools/face/studies3.py)
 
 juce::String normaliseTyped (juce::String t)
 {
@@ -138,12 +142,14 @@ public:
         : editor (ed), art (lib.get (k.strip)), info (k), param (p), bip (bipolar)
     {
         setWantsKeyboardFocus (true);
+        setMouseClickGrabsKeyboardFocus (false);              // focus (and its cue) is for keyboard use only
         setTitle (param.getName (64));
         setDescription ("Drag up or right to increase; Shift for fine control; double-click resets");
-        setBounds (R (k.sprite).toNearestInt());
+        setBounds (R (k.sprite).expanded (cueRoom).toNearestInt());   // room for the focus cue outside the sprite
         param.addListener (this);
     }
     ~Knob() override { param.removeListener (this); }
+    static constexpr float cueRoom = 4.0f;
 
     void paint (juce::Graphics& g) override
     {
@@ -152,21 +158,20 @@ public:
         const int n = info.frames;
         const int f = juce::jlimit (0, n - 1, juce::roundToInt (param.getValue() * (float) (n - 1)));
         const float fh = (float) img.getHeight() / (float) n;
-        const auto b = getLocalBounds().toFloat();
-        juce::Path clip; clip.addEllipse (b.reduced (1.0f));
+        const auto b = getLocalBounds().toFloat().reduced (cueRoom);
+        juce::Path clip; clip.addEllipse (b.reduced (1.0f));          // b is the sprite (the component adds room for the cue)
         g.saveState();
         g.reduceClipRegion (clip);
         g.drawImage (img, b.getX(), b.getY(), b.getWidth(), b.getHeight(), 0, juce::roundToInt ((float) f * fh), img.getWidth(), juce::roundToInt (fh));
         g.restoreState();
-        if (hasKeyboardFocus (false)) focusRing (g, b.reduced (1.0f), true);
+        if (hasKeyboardFocus (false) || (forcedFocusForSnapshot.isNotEmpty() && forcedFocusForSnapshot == getTitle())) focusCue (g, b, (float) getY() > kOxbloodTop);
     }
-    bool hitTest (int x, int y) override { return getLocalBounds().toFloat().getCentre().getDistanceFrom ({ (float) x, (float) y }) <= getWidth() * 0.5f; }
+    bool hitTest (int x, int y) override { return getLocalBounds().toFloat().getCentre().getDistanceFrom ({ (float) x, (float) y }) <= getWidth() * 0.5f - cueRoom; }
 
     void mouseDown (const juce::MouseEvent& e) override
     {
         if (e.mods.isPopupMenu()) { hostMenu(); return; }
         if (e.mods.isCommandDown() || e.mods.isCtrlDown()) { resetToDefault(); return; }
-        grabKeyboardFocus();
         param.beginChangeGesture(); dragging = true;
         last = e.getScreenPosition().toFloat();
         rawPx = (param.getValue() - def()) * (float) CT::kDragFullTravelPx;
@@ -241,6 +246,7 @@ private:
         te->setJustification (juce::Justification::centred);
         te->setSelectAllWhenFocused (true);
         te->setBounds (getBounds().withSizeKeepingCentre (64, 22));
+        te->setMouseClickGrabsKeyboardFocus (true);
         te->setColour (juce::TextEditor::backgroundColourId, juce::Colour (0xffefe6cf));
         te->setColour (juce::TextEditor::textColourId, juce::Colour (0xff201814));
         te->setColour (juce::TextEditor::outlineColourId, juce::Colours::black.withAlpha (0.7f));
@@ -285,6 +291,7 @@ public:
         : editor (ed), down (lib.get (b.sprite)), lit (lib.get (lamp.sprite)), info (b), lampInfo (lamp), param (p), pos (position)
     {
         setWantsKeyboardFocus (true);
+        setMouseClickGrabsKeyboardFocus (false);              // keyboard-only focus cue (no circle after a click)
         setTitle (name);
         setBounds (R (b.rect).toNearestInt());
         param.addListener (this);
@@ -295,7 +302,7 @@ public:
     void paint (juce::Graphics& g) override
     {
         if (isOn()) drawArt (g, down, getLocalBounds().toFloat());
-        if (hasKeyboardFocus (false)) focusRing (g, getLocalBounds().toFloat().reduced (2.0f), true);
+        if (hasKeyboardFocus (false) || (forcedFocusForSnapshot.isNotEmpty() && forcedFocusForSnapshot == getTitle())) focusCue (g, getLocalBounds().toFloat().reduced (6.0f), (float) getY() > kOxbloodTop);
     }
     // the lamp is outside this component's bounds: the face draws it
     void paintLamp (juce::Graphics& g) { if (isOn()) drawArt (g, lit, R (lampInfo.rect)); }
@@ -339,6 +346,133 @@ private:
     int pos;
 };
 
+// ============================================================================================ toggle switch
+// Auto Gain (beta.2): a rendered two-position latching toggle, lever up = ON, down = OFF, with its lamp beside it.
+// One hit target. A click toggles once; a deliberate vertical drag (more than 6 px) selects the detent it points to,
+// once, and the release then does nothing more; Space / Return toggle (CONTROL_BEHAVIOUR_SPEC §3). Every change is
+// one host gesture on the original Boolean; the short lever travel is purely visual and never delays the parameter.
+class AnbuEditor::Toggle : public juce::Component, private juce::Timer, private juce::AudioProcessorParameter::Listener
+{
+public:
+    Toggle (AnbuEditor& ed, anbu::ui::ArtLibrary& lib, const FA::Toggle& t, const FA::Button& lamp, juce::RangedAudioParameter& p)
+        : editor (ed), art (lib.get (t.strip)), lit (lib.get (lamp.sprite)), info (t), lampInfo (lamp), param (p)
+    {
+        setWantsKeyboardFocus (true);
+        setMouseClickGrabsKeyboardFocus (false);
+        setTitle ("Auto Gain");
+        setDescription ("Two-position switch: up is on, down is off");
+        setBounds (R (t.sprite).toNearestInt());
+        shown = target();
+        param.addListener (this);
+    }
+    ~Toggle() override { param.removeListener (this); }
+
+    bool isOn() const { return param.getValue() > 0.5f; }
+    void paint (juce::Graphics& g) override
+    {
+        const auto& img = art.at (anbu::ui::devicePixelsPerUnit (g));
+        if (img.isValid())
+        {
+            const int n = info.frames;
+            const int f = juce::jlimit (0, n - 1, juce::roundToInt (shown * (float) (n - 1)));
+            const float fh = (float) img.getHeight() / (float) n;
+            g.drawImage (img, 0.0f, 0.0f, (float) getWidth(), (float) getHeight(), 0, juce::roundToInt ((float) f * fh), img.getWidth(), juce::roundToInt (fh));
+        }
+        if (hasKeyboardFocus (false) || (forcedFocusForSnapshot.isNotEmpty() && forcedFocusForSnapshot == getTitle())) focusCue (g, getLocalBounds().toFloat().reduced (2.0f), true);
+    }
+    void paintLamp (juce::Graphics& g) { if (isOn()) drawArt (g, lit, R (lampInfo.rect)); }
+
+    void mouseDown (const juce::MouseEvent& e) override
+    {
+        if (e.mods.isPopupMenu())
+        {
+            if (auto* ctx = editor.getHostContext())
+                if (auto menu = ctx->getContextMenuForParameter (&param)) menu->showNativeMenu (editor.getMouseXYRelative());
+            pressed = false;
+            return;
+        }
+        pressed = true; dragged = false;
+        downY = e.getScreenPosition().toFloat().y;
+    }
+    void mouseDrag (const juce::MouseEvent& e) override
+    {
+        if (! pressed || dragged) return;
+        const float dy = e.getScreenPosition().toFloat().y - downY;
+        if (std::abs (dy) < 6.0f) return;
+        dragged = true;                                       // the detent the lever is pushed towards, once
+        const bool wantOn = dy < 0.0f;
+        if (wantOn != isOn()) set (wantOn);
+    }
+    void mouseUp (const juce::MouseEvent& e) override
+    {
+        const bool click = pressed && ! dragged && getLocalBounds().contains (e.getPosition());
+        pressed = false;
+        if (click) set (! isOn());                            // one click = one change
+    }
+    bool keyPressed (const juce::KeyPress& k) override
+    {
+        if (k.getKeyCode() == juce::KeyPress::spaceKey || k.getKeyCode() == juce::KeyPress::returnKey) { set (! isOn()); return true; }
+        return false;
+    }
+    void focusGained (FocusChangeType) override { repaint(); }
+    void focusLost (FocusChangeType) override { repaint(); }
+
+    std::unique_ptr<juce::AccessibilityHandler> createAccessibilityHandler() override
+    {
+        struct Handler : public juce::AccessibilityHandler
+        {
+            explicit Handler (Toggle& t)
+                : juce::AccessibilityHandler (t, juce::AccessibilityRole::toggleButton,
+                                              juce::AccessibilityActions().addAction (juce::AccessibilityActionType::press, [&t] { t.set (! t.isOn()); })
+                                                                          .addAction (juce::AccessibilityActionType::toggle, [&t] { t.set (! t.isOn()); })),
+                  tg (t) {}
+            juce::AccessibleState getCurrentState() const override
+            {
+                auto st = juce::AccessibilityHandler::getCurrentState().withCheckable();
+                return tg.isOn() ? st.withChecked() : st;
+            }
+            juce::String getTitle() const override { return tg.isOn() ? "Auto Gain, on" : "Auto Gain, off"; }
+            Toggle& tg;
+        };
+        return std::make_unique<Handler> (*this);
+    }
+
+    void set (bool on)
+    {
+        param.beginChangeGesture(); param.setValueNotifyingHost (on ? 1.0f : 0.0f); param.endChangeGesture();
+    }
+
+private:
+    float target() const { return isOn() ? 1.0f : 0.0f; }
+    void parameterValueChanged (int, float) override
+    {
+        juce::MessageManager::callAsync ([sp = juce::Component::SafePointer<Toggle> (this)]
+        {
+            if (sp == nullptr) return;
+            sp->startTimerHz (60);                            // the lever travels over a few frames (visual only)
+            if (auto* p = sp->getParentComponent()) p->repaint (R (sp->lampInfo.rect).toNearestInt());
+            if (auto* h = sp->getAccessibilityHandler()) h->notifyAccessibilityEvent (juce::AccessibilityEvent::valueChanged);
+        });
+    }
+    void parameterGestureChanged (int, bool) override {}
+    void timerCallback() override
+    {
+        const float t = target(), step = 1.0f / 3.0f;
+        shown = std::abs (t - shown) <= step ? t : shown + (t > shown ? step : -step);
+        repaint();
+        if (shown == t) stopTimer();
+    }
+
+    AnbuEditor& editor;
+    Art& art;
+    Art& lit;
+    const FA::Toggle& info;
+    const FA::Button& lampInfo;
+    juce::RangedAudioParameter& param;
+    float shown = 0.0f, downY = 0.0f;
+    bool pressed = false, dragged = false;
+};
+
 // ============================================================================================ the face
 class AnbuEditor::Face : public juce::Component
 {
@@ -361,8 +495,9 @@ public:
         auto* ag = ap.getParameter (ids::autoGain);
         buttons.push_back (std::make_unique<Button> (editor, *lib, FA::buttons[0], FA::lamps[0], *mode, 0, "Compress"));
         buttons.push_back (std::make_unique<Button> (editor, *lib, FA::buttons[1], FA::lamps[1], *mode, 1, "Limit"));
-        buttons.push_back (std::make_unique<Button> (editor, *lib, FA::buttons[2], FA::lamps[2], *ag, -1, "Auto Gain"));
         for (auto& b : buttons) addAndMakeVisible (*b);
+        autoSwitch = std::make_unique<Toggle> (editor, *lib, FA::toggles[0], FA::lamps[2], *ag);
+        addAndMakeVisible (*autoSwitch);
         addAndMakeVisible (bar);
         addChildComponent (menu);
         setFocusContainerType (FocusContainerType::keyboardFocusContainer);
@@ -372,6 +507,7 @@ public:
     {
         drawArt (g, *bg, getLocalBounds().toFloat());
         for (auto& b : buttons) b->paintLamp (g);
+        autoSwitch->paintLamp (g);
         // GR needle (live), its soft shadow on the dial, then the pivot cover and the glass over it
         const auto faceR = R (FA::meterFace);
         g.saveState();
@@ -420,6 +556,7 @@ private:
     Art *bg = nullptr, *pivot = nullptr, *glass = nullptr;
     std::vector<std::unique_ptr<Knob>> knobs;
     std::vector<std::unique_ptr<Button>> buttons;
+    std::unique_ptr<Toggle> autoSwitch;
     float needleDb = 0.0f, needleVel = 0.0f, drawnDb = -1.0f;
 };
 
@@ -469,6 +606,13 @@ AnbuEditor::AnbuEditor (AnbuProcessor& p) : juce::AudioProcessorEditor (p), proc
     {
         juce::PopupMenu m;
         m.addItem ("Show the preset folder", [] { auto f = anbu::PresetManager::userFolder(); f.createDirectory(); f.revealToUser(); });
+        if (proc.getEngineRevision() < AnbuProcessor::kEngineRevision)
+        {
+            // a session saved by 2.0.0-beta.1 keeps the beta.1 sound until the user moves it on (never silently)
+            m.addSeparator();
+            m.addItem ("This session plays the 2.0.0-beta.1 sound", false, false, {});
+            m.addItem ("Use the " + juce::String (ANBU_VERSION_STRING) + " sound for this session", [this] { proc.useCurrentEngine(); });
+        }
         m.addSeparator();
         m.addItem ("Anbu " + juce::String (ANBU_VERSION_STRING) + " by 4 Audio", false, false, {});
         m.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (&face->bar));
@@ -503,23 +647,35 @@ AnbuEditor::AnbuEditor (AnbuProcessor& p) : juce::AudioProcessorEditor (p), proc
     constrainer->setSizeLimits (juce::roundToInt (designW * 0.5f), juce::roundToInt (designH * 0.5f), designW * 2, designH * 2);
     setConstrainer (constrainer.get());
     setResizable (true, true);
-    float s = proc.uiScale;
-    if (s <= 0.0f)
-    {
-        s = 1.0f;
-        if (auto* d = juce::Desktop::getInstance().getDisplays().getPrimaryDisplay())
-            s = juce::jlimit (0.5f, 1.0f, (float) (d->userArea.getHeight() - 140) / (float) designH);
-    }
-    setUiScale (s);
+    // a saved explicit size is kept exactly (absolute scale: never relabelled or multiplied again); otherwise the new
+    // 100 % (the old 80 %), smaller only where the screen's work area needs it
+    const bool explicitSize = proc.uiScaleExplicit && proc.uiScale > 0.0f;
+    setUiScale (explicitSize ? proc.uiScale : defaultScale(), explicitSize);
     refreshPresetName();
     startTimerHz (60);
 }
 
 AnbuEditor::~AnbuEditor() { stopTimer(); }
 
-void AnbuEditor::setUiScale (float s)
+float AnbuEditor::defaultScale() const
+{
+    float s = kScaleAt100;
+    if (auto* d = juce::Desktop::getInstance().getDisplays().getPrimaryDisplay())
+        s = juce::jmin (s, (float) (d->userArea.getHeight() - 140) / (float) designH);
+    return juce::jlimit (0.5f, kScaleAt100, s);
+}
+
+juce::String AnbuEditor::zoomLabel (float absoluteScale)
+{
+    const double pct = std::round (absoluteScale / kScaleAt100 * 1000.0) / 10.0;   // one decimal at most: 87.5, 112.5
+    return (std::abs (pct - std::round (pct)) < 1e-9 ? juce::String ((int) std::round (pct)) : juce::String (pct, 1)) + " %";
+}
+
+void AnbuEditor::setUiScale (float s, bool explicitChoice)
 {
     s = juce::jlimit (0.5f, 2.0f, s);
+    proc.uiScaleExplicit = explicitChoice;
+    lastSetWidth = (float) juce::roundToInt (designW * s);
     setSize (juce::roundToInt (designW * s), juce::roundToInt (designH * s));
 }
 
@@ -529,6 +685,7 @@ void AnbuEditor::resized()
 {
     const float s = (float) getWidth() / (float) designW;
     proc.uiScale = s;
+    if (lastSetWidth > 0.0f && std::abs ((float) getWidth() - lastSetWidth) > 1.0f) proc.uiScaleExplicit = true;   // the user resized
     face->setTransform (juce::AffineTransform::scale (s));
     face->setBounds (0, 0, designW, designH);
 }
@@ -538,8 +695,11 @@ void AnbuEditor::showSettingsMenu()
     juce::PopupMenu m;
     m.addSectionHeader ("Window size");
     const float cur = (float) getWidth() / (float) designW;
-    for (auto pct : { 60, 70, 80, 90, 100, 125, 150 })
-        m.addItem (juce::String (pct) + " %", true, std::abs (cur * 100.0f - (float) pct) < 1.0f, [this, pct] { setUiScale ((float) pct / 100.0f); });
+    // the same physical stops as beta.1 (absolute 0.6 .. 1.5), labelled against the new 100 % (old 80 %)
+    for (float abs : { 0.6f, 0.7f, 0.8f, 0.9f, 1.0f, 1.25f, 1.5f })
+        m.addItem (zoomLabel (abs), true, std::abs (cur - abs) * designW < 1.0f, [this, abs] { setUiScale (abs, true); });
+    m.addSeparator();
+    m.addItem ("Reset size (100 %)", [this] { setUiScale (defaultScale(), false); });
     m.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (&face->bar));
 }
 

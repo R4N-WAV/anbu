@@ -90,6 +90,37 @@ def push_button3(sc, cx, cy, r, down, cap=(34, 30, 30)):
     top = 4.0 if down else 11.0
     sc.put(sl, np.clip(0.5 - dcap * sc.k, 0, 1), h=PH + top * bevel(dcap, 0.5 * r) + 1.2 * (1 - (rr / r) ** 2).clip(0, 1), alb=lin(list(cap)), rough=0.16)
 
+def toggle3(sc, cx, cy, pos):
+    """beta.2 Auto Gain switch: a latching bat-handle toggle on a hex nut. pos 0 = lever down (OFF), 1 = up (ON);
+    in between, the lever swings through the vertical (towards the viewer), so its projected length shortens."""
+    g = sc.grid(cx - 26, cy - 30, cx + 26, cy + 30)
+    if g is None: return
+    sl, X, Y = g
+    dx, dy = X - cx, Y - cy
+    ang = np.arctan2(dy, dx); rr = np.hypot(dx, dy)
+    hexr = 11.5 / np.cos(((ang + math.pi / 6) % (math.pi / 3)) - math.pi / 6)
+    mn = sc.cov(rr - hexr)
+    sc.put(sl, mn, h=hw.PLATE_H + 2.0 * (1 - (1 - np.clip((hexr - rr) / 1.6, 0, 1)) ** 2), alb=lin([196, 194, 198]), rough=0.34, metal=1.0)
+    washer = sc.cov(rr - 7.0)
+    sc.put(sl, washer, h=hw.PLATE_H + 2.8 + 0.8 * np.sqrt(np.clip(1 - (rr / 7.0) ** 2, 0, 1)), alb=lin([210, 208, 212]), rough=0.30, metal=1.0)
+    # lever: tilt phi from -38 (down) to +38 degrees (up) about the bushing; projected tip at L sin(phi) on screen
+    phi = math.radians(-38 + 76 * pos)
+    L = 24.0
+    ax, ay = cx, cy
+    bx, by = cx, cy - L * math.sin(phi)
+    px, py = X - ax, Y - ay; ddx, ddy = bx - ax, by - ay
+    den = ddx * ddx + ddy * ddy
+    t = np.clip((px * ddx + py * ddy) / den, 0, 1) if den > 1e-6 else np.zeros_like(X)
+    rad = 2.9 + 1.9 * t                                    # tapered bat handle, the ball end is the widest
+    d = np.hypot(px - ddx * t, py - ddy * t) - rad
+    ml = sc.cov(d)
+    rise = 3.2 + 0.42 * L * math.cos(phi) * t               # stand-off (compressed: a height field has no undercut)
+    hl = hw.PLATE_H + rise + 2.4 * np.sqrt(np.clip(1 - (np.hypot(px - ddx * t, py - ddy * t) / rad) ** 2, 0, 1))
+    sc.put(sl, ml, h=np.maximum(sc.hgt[sl], hl * ml), alb=lin([222, 220, 224]), rough=0.24, metal=1.0)
+    tip = sc.cov(np.hypot(X - bx, Y - by) - 4.8)            # the ball end
+    sc.put(sl, tip, h=np.maximum(sc.hgt[sl], (hw.PLATE_H + 3.2 + 0.42 * L * math.cos(phi) + 3.6 * np.sqrt(np.clip(1 - (np.hypot(X - bx, Y - by) / 4.8) ** 2, 0, 1))) * tip),
+           alb=lin([226, 224, 228]), rough=0.22, metal=1.0)
+
 def jewel3(sc, cx, cy, lit, r=6.0):
     g = sc.grid(cx - r - 4, cy - r - 4, cx + r + 4, cy + r + 4)
     sl, X, Y = g
@@ -205,7 +236,7 @@ def subpanel(sc, x, y, w, h, col):
     sl, X, Y = g
     d = sd_rrect(X, Y, x, y, w, h, 8)
     t = np.clip((Y - y) / h, 0, 1)[..., None]
-    c = col * (1.04 - 0.08 * t) * (1 + strip.noise(sc, sl, 'sub_c', 1.0, 0.02)[..., None])
+    c = col * (1.04 - 0.08 * t)                    # beta.2 clean plate: no albedo noise on the subpanel
     sc.put(sl, np.clip(0.5 - d * sc.k, 0, 1), h=PH + 2.4 * bevel(d, 2.0), alb=c, rough=0.42)
     for sx, sy in ((x + 14, y + 14), (x + w - 14, y + 14), (x + 14, y + h - 14), (x + w - 14, y + h - 14)):
         old = hw.PLATE_H; hw.PLATE_H = PH + 2.4
@@ -336,11 +367,13 @@ def build(sc, variant):
                 label('rangeLabel', 'WET', 176 + 62 * math.sin(a1) + 2, my - 62 * math.cos(a1) + 4, anchor='l')]
     if ST.get('knobs', True): capped_knob3(sc, 176, my, 72, -135 + 270 * ST.get('MIX', 1.0), base=PH + (1.4 if variant == 'dials' else (2.4 if lower_on_ox else 0))); el('Mix', 'control', 140, my - 36, 72, 72)
     lower_items.append(label('controlLabel', 'AUTO GAIN', 344, my - 48 - 30))
+    # beta.2: a two-position latching toggle (owner: "Auto Gain looks like a button"); ON above, OFF below, lamp beside
+    lower_items += [label('switchLabel', 'ON', 344, my - 38), label('switchLabel', 'OFF', 344, my + 42)]
     old = hw.PLATE_H
     if lower_on_ox: hw.PLATE_H = PH + 2.4
-    push_button3(sc, 344, my, 14, ST.get('AUTO', False)); jewel3(sc, 344, my + 36, ST.get('lamp_AUTO', False))
+    toggle3(sc, 344, my, float(ST.get('AUTO_POS', 1.0 if ST.get('AUTO', False) else 0.0))); jewel3(sc, 388, my, ST.get('lamp_AUTO', False))
     hw.PLATE_H = old
-    el('Auto Gain', 'control', 326, my - 18, 36, 36)
+    el('Auto Gain', 'control', 320, my - 30, 48, 60)
     if variant == 'kolam': kolam_border(sc, 28, rules)
     if variant == 'dials': trim_strip(sc, H - 64, 20)
     S.badge(sc, W / 2, {'dials': 1160, 'kolam': 1152}.get(variant, 1168), 116, 30, 'ANBU')

@@ -35,11 +35,19 @@ public:
 
     static constexpr int designW = 520, designH = 1240;
     void openPresetMenuForSnapshot() { openPresetMenu(); }   // harness only
+    // harness only (as four_ui's TopBar::setForcedState): draw the keyboard-focus cue on the control with this title
+    static inline juce::String forcedFocusForSnapshot;
 
     // the face in design units; the editor scales it to the window
     class Face;
     class Knob;
     class Button;
+    class Toggle;
+
+    // window size (owner, beta.2: "Old 80% is the perfect size"): the design is 520 x 1240 units; the new 100 % is
+    // the old 80 %, an absolute scale of 0.8. Labels are absolute scale / 0.8; stored sizes stay absolute.
+    static constexpr float kScaleAt100 = 0.8f;
+    static juce::String zoomLabel (float absoluteScale);
 
 private:
     void timerCallback() override;
@@ -48,7 +56,9 @@ private:
     void loadPresetNamed (const juce::String&);
     void askForName (const juce::String& title, const juce::String& initial, std::function<void (const juce::String&)> done);
     void showSettingsMenu();
-    void setUiScale (float);
+    void setUiScale (float, bool explicitChoice);
+    float defaultScale() const;
+    float lastSetWidth = 0.0f;
 
     AnbuProcessor& proc;
     std::unique_ptr<Face> face;

@@ -10,7 +10,7 @@ endif()
 project(Anbu VERSION 2.0.0 LANGUAGES C CXX)
 # The release label (what the launcher and the installer show). project() only takes numbers, so a pre-release
 # suffix lives here; .github/workflows/build.yml publishes exactly this version.
-set(ANBU_RELEASE_VERSION "2.0.0-beta.1")
+set(ANBU_RELEASE_VERSION "2.0.0-beta.2")
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -36,7 +36,7 @@ endif()
 
 # 4 UI KIT (design system: top bar, preset menu, control behaviour, typography, vendor metadata).
 # Pinned to kit 1.4.0. A local checkout can be given with -DFOUR_UI_KIT_DIR=<path>.
-set(FOUR_UI_KIT_SHA 193f2b4916724b6e8b5700a98e08e882937c12c3)   # kit 1.4.0
+set(FOUR_UI_KIT_SHA e4726fa4d917f0c111735a4ca9f34fbbe90eacd4)   # kit 1.5.0 (proposed, branch claude/laughing-cori-xumalm)
 if(NOT FOUR_UI_KIT_DIR)
     include(FetchContent)
     FetchContent_Declare(FourUiKit
@@ -67,9 +67,31 @@ if(APPLE)
     list(APPEND ANBU_FORMATS AU)
 endif()
 
+# The 4 (owner's master artwork, private: never committed to this public repo). If Resources/brand/4_master.png is
+# present (a local copy, or CI's ANBU_MARK_4_PNG_B64 secret), the kit's own tools/make_mark_variants.py makes the white
+# and black versions (colour change only, alpha verified) at configure time.
+set(ANBU_MARK_MASTER ${CMAKE_CURRENT_SOURCE_DIR}/Resources/brand/4_master.png)
+if(EXISTS ${ANBU_MARK_MASTER})
+    find_package(Python3 COMPONENTS Interpreter)
+    if(Python3_FOUND)
+        set(_mk ${CMAKE_CURRENT_BINARY_DIR}/mark_variants)
+        execute_process(COMMAND ${Python3_EXECUTABLE} -I ${FOUR_UI_KIT_DIR}/tools/make_mark_variants.py ${ANBU_MARK_MASTER} ${_mk}
+                        RESULT_VARIABLE _mk_rc OUTPUT_QUIET)
+        if(_mk_rc EQUAL 0)
+            file(COPY_FILE ${_mk}/4_white.png ${CMAKE_CURRENT_SOURCE_DIR}/Resources/brand/mark_4_white.png ONLY_IF_DIFFERENT)
+            file(COPY_FILE ${_mk}/4_black.png ${CMAKE_CURRENT_SOURCE_DIR}/Resources/brand/mark_4_black.png ONLY_IF_DIFFERENT)
+        else()
+            message(WARNING "make_mark_variants.py failed: the top bar will have no 4")
+        endif()
+    endif()
+endif()
+if(NOT EXISTS ${CMAKE_CURRENT_SOURCE_DIR}/Resources/brand/mark_4_white.png)
+    message(WARNING "The 4 is not supplied (Resources/brand): this build's top bar shows no mark. Not for release.")
+endif()
+
 # The rendered face (tools/face/assets.py) and, when the owner has supplied them, the two colour versions of the 4
 # (made by the kit's tools/make_mark_variants.py; private, not in git: Resources/brand/mark_4_white.png, mark_4_black.png)
-file(GLOB ANBU_GUI_FILES CONFIGURE_DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/Resources/face/* ${CMAKE_CURRENT_SOURCE_DIR}/Resources/brand/*.png)
+file(GLOB ANBU_GUI_FILES CONFIGURE_DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/Resources/face/* ${CMAKE_CURRENT_SOURCE_DIR}/Resources/brand/mark_4_*.png)
 juce_add_binary_data(AnbuGui HEADER_NAME BinaryData.h NAMESPACE BinaryData SOURCES ${ANBU_GUI_FILES})
 set_target_properties(AnbuGui PROPERTIES POSITION_INDEPENDENT_CODE ON)
 
@@ -113,6 +135,21 @@ if(ANBU_BUILD_SNAPSHOT)
     target_include_directories(AnbuSnapshot PRIVATE Source ${FOUR_UI_KIT_DIR}/generated)
     target_compile_definitions(AnbuSnapshot PRIVATE ${ANBU_COMMON_DEFS} JUCE_MODAL_LOOPS_PERMITTED=1)
     target_link_libraries(AnbuSnapshot PRIVATE AnbuGui four_ui juce::juce_audio_utils juce::juce_dsp juce::juce_recommended_config_flags)
+endif()
+
+# beta.2 unit checks: Color candidate B residual and the two-state smoother against the Data Pack tables (JUCE-free)
+if(ANBU_BUILD_TOOLS)
+    add_executable(Beta2Unit Tests/Beta2Unit.cpp)
+    target_include_directories(Beta2Unit PRIVATE Source)
+endif()
+
+# callback-time benchmark (harness only)
+if(ANBU_BUILD_TOOLS)
+    juce_add_console_app(AnbuBench PRODUCT_NAME "AnbuBench")
+    target_sources(AnbuBench PRIVATE Tests/AnbuBench.cpp Source/PluginProcessor.cpp Source/PluginEditor.cpp Source/Presets.cpp)
+    target_include_directories(AnbuBench PRIVATE Source ${FOUR_UI_KIT_DIR}/generated)
+    target_compile_definitions(AnbuBench PRIVATE ${ANBU_COMMON_DEFS} JUCE_MODAL_LOOPS_PERMITTED=0)
+    target_link_libraries(AnbuBench PRIVATE AnbuGui four_ui juce::juce_audio_utils juce::juce_dsp juce::juce_recommended_config_flags)
 endif()
 
 # Partition-invariance probe (harness only)

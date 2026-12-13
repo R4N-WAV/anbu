@@ -340,7 +340,7 @@ public:
         auto onePole = [&](double f) { return -std::expm1(-2 * kPi * f / fs_); };   // t = 1/(2 pi f)
         aC100_ = onePole(100.0); aC4800_ = onePole(std::min(4800.0, 0.45 * fs_)); aC5_ = onePole(5.0);
         for (int c = 0; c < 2; ++c) {
-            for (Ch* p : { &ch_[c], &mir_[c] }) {        // mir_: the same residual run on the inverted signal (candidate A)
+            for (Ch* p : { &ch_[c] }) {
                 Ch& s = *p;
                 s.hf0.peaking(fs_, HF0_F, 0.7, HF0_G);
                 for (int k = 0; k < 4; ++k) { s.eq[k].section(fs_, c == 0 ? LIN_EQ_L[k] : LIN_EQ_R[k]); s.eqC[k].section(fs_, LIN_EQ_C[k]); }
@@ -363,7 +363,7 @@ public:
     }
     const Voicing& voicing() const noexcept { return voicing_; }
     void reset() {
-        for (Ch* p : { &ch_[0], &ch_[1], &mir_[0], &mir_[1] }) {
+        for (Ch* p : { &ch_[0], &ch_[1] }) {
             Ch& c = *p;
             c.bell.reset(); c.bell2.reset(); c.hf0.reset(); for (auto& b : c.eq) b.reset(); for (auto& b : c.eqC) b.reset();
             c.vc = 0; c.em2 = c.em3 = c.ef = 0; c.phi.y = 0; c.ex.y = c.ep.y = 1e-12; c.dcd.y = 0; c.dco.y = 0; c.post.y = 0;
@@ -452,16 +452,16 @@ public:
                 x += toneAmt_ * (((asym & Voicing::asymToneAudio) ? t : tc) - x);
                 const int cRes = (asym & Voicing::asymResidual) ? c : 0, cSilk = (asym & Voicing::asymSilk) ? c : 0;
                 double hc = 0.0;
-                if (kappa_ > 0.0) hc = kappa_ * colorResidual(s, x, cRes);
-                if (silk_ > 0.0) hc += silk_ * silkResidual(s, x, cSilk);
                 if (mirror) {
-                    // candidate A: the same residual run on -x gives r(-x); even part e = (r(x) + r(-x)) / 2,
-                    // odd part o = (r(x) - r(-x)) / 2; y = x + u e + v o (u = v = 1 is the residual itself)
-                    Ch& m = mir_[c];
-                    double hm = 0.0;
-                    if (kappa_ > 0.0) hm = kappa_ * colorResidual(m, -x, cRes);
-                    if (silk_ > 0.0) hm += silk_ * silkResidual(m, -x, cSilk);
-                    hc = uA_ * 0.5 * (hc + hm) + vA_ * 0.5 * (hc - hm);
+                    // candidate A: y = x + u e + v o, e / o the even / odd parts of the residual, r(x) = e + o and
+                    // r(-x) = e - o. The residuals' filters are linear (their states for -x are the negated states) and
+                    // their envelopes even, so e and o come from the memoryless terms of one pass, weighted before the
+                    // shared linear post-filters (u = v = 1 is exactly the beta.1 residual)
+                    if (kappa_ > 0.0) hc = kappa_ * colorResidualEO(s, x, cRes, uA_, vA_);
+                    if (silk_ > 0.0) hc += silk_ * silkResidualEO(s, x, cSilk, uA_, vA_);
+                } else {
+                    if (kappa_ > 0.0) hc = kappa_ * colorResidual(s, x, cRes);
+                    if (silk_ > 0.0) hc += silk_ * silkResidual(s, x, cSilk);
                 }
                 if (voicing_.color == Voicing::colorB) hc += splitResidualB(s, x);
                 if (cC_ > 0.0) hc += splitResidual(s, x);
@@ -515,7 +515,7 @@ private:
         using namespace consts;
         for (int c = 0; c < 2; ++c) {
             const double f = LN_FC * (c == 1 && (voicing_.asym & Voicing::asymResidual) ? LN_TOL_FC : 1.0);
-            ch_[c].phi.lp(fs_, f); mir_[c].phi.lp(fs_, f);
+            ch_[c].phi.lp(fs_, f);
         }
     }
     // Candidate B (Data Pack section 5.2): R(t, e, o) = z^2 / (1 + z^2) (e E - o O z) / d, z = d t, d = 1.35,
@@ -546,6 +546,40 @@ private:
         const double r = silkCurve(lo, b) + silkCurve(mid, b) + silkCurve(SILK_HI * hi, b);
         s.sDc.run(r);
         return s.sTop.run(r - s.sDc.y);
+    }
+    // candidate A forms of the two residuals: the even and odd parts of the memoryless terms, weighted u and v
+    inline double silkResidualEO(Ch& s, double x, int c, double u, double v) noexcept {
+        using namespace consts;
+        const double lo = s.sLo.run(x), rest = x - lo, mid = s.sMid.run(rest), hi = rest - mid;
+        const double env = s.sEnv.run(std::fabs(x));
+        const double b = SILK_BIAS * (c == 0 ? 1.0 : SILK_TOL) * (1.0 + SILK_BREATHE * std::min(env * SILK_DRIVE, 1.0));
+        const double rp = silkCurve(lo, b) + silkCurve(mid, b) + silkCurve(SILK_HI * hi, b);
+        const double rm = silkCurve(-lo, b) + silkCurve(-mid, b) + silkCurve(-SILK_HI * hi, b);
+        const double r = u * 0.5 * (rp + rm) + v * 0.5 * (rp - rm);
+        s.sDc.run(r);
+        return s.sTop.run(r - s.sDc.y);
+    }
+    inline double colorResidualEO(Ch& s, double x, int c, double u, double v) noexcept {
+        using namespace consts;
+        const double phi = s.phi.run(x);
+        double ex = std::sqrt(2.0 * s.ex.run(x * x)) + 1e-6;
+        double ep = std::sqrt(2.0 * s.ep.run(phi * phi)) + 1e-6;
+        ex = std::max({ ex, std::fabs(x) / 1.5, std::fabs(phi) / 1.5 });
+        ep = std::max(ep, std::fabs(phi) / 1.5);
+        const double tol2 = (c == 0 ? 1.0 : LN_TOL_K2), tol3 = (c == 0 ? 1.0 : LN_TOL_K3);
+        const double xb = 1.2 * std::tanh(x / 1.2), pb = 1.2 * std::tanh(phi / 1.2);
+        // under x -> -x: phi, xb, pb change sign; ex, ep do not
+        const double odd = tol3 * LN_K3A * x * (phi * phi - 0.5 * ep * ep) / (ex * ex)
+                         - tol3 * LN_K3B * 0.3175 * x * ep / ex
+                         + tol3 * LN_K3C * xb * (pb * pb - 0.5 * std::min(ep * ep, 1.44))
+                         + LN_C3 * xb * xb * xb + LN_C5 * xb * xb * xb * xb * xb;
+        const double even = tol3 * LN_K3B * x * phi * std::fabs(phi) / (ex * ep)
+                          + tol2 * LN_K2A * x * phi / ex + tol2 * LN_K2B * x * phi / ep + tol2 * LN_K2C * xb * pb
+                          + LN_C2 * xb * xb;
+        double d = u * even + v * odd;
+        s.dcd.run(d);
+        d -= s.dcd.y;
+        return s.post.run(d);
     }
     // Lindell-style residual (v1, fitted at kappa = 1)
     inline double colorResidual(Ch& s, double x, int c) noexcept {
@@ -592,7 +626,7 @@ private:
     double eqG0C_ = 1.0, uA_ = 1.0, vA_ = 1.0, mB_ = 0.0, eB_ = 0.2, oB_ = 1.0;
     int bellCtr_ = 0;
     Voicing voicing_ = Voicing::forRevision(2);
-    Ch ch_[2], mir_[2];
+    Ch ch_[2];
 };
 
 // ------------------------------------------------------------------------------------------ tone audition (post, base rate)

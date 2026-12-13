@@ -54,8 +54,9 @@ def plate(sc, top, bot, rough=0.5, metal=0.0, brushed=False):
     sl, X, Y = g
     t = np.clip(Y / H, 0, 1)[..., None]
     col = top[None, None, :] * (1 - t) + bot[None, None, :] * t
-    col = col * (1 + strip.noise(sc, sl, 'plate_c', 1.2, 0.025)[..., None])
-    h = hw.PLATE_H + strip.noise(sc, sl, 'plate_h', 0.35, 0.012)
+    # beta.2 clean plate: no albedo noise (it was the measured clouding: tools/beta2/face_passes.py, plate_check.py);
+    # a fine enamel normal texture only, at a third of beta.1's depth
+    h = hw.PLATE_H + strip.noise(sc, sl, 'plate_h', 0.35, 0.004)
     kw = {}
     if brushed:
         kw = dict(aniso=0.8, t=(np.ones_like(X), np.zeros_like(X)))

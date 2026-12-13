@@ -1,0 +1,41 @@
+{
+ "design": "twotone",
+ "renderer": "tools/hw/render.cpp (height-field path tracer: key softbox upper left, hemispherical fill + AO, GGX studio environment; orthographic frontal camera)",
+ "renderer_binary_sha256": "3e6f4e2ec5b8230c7f3ef52a2e1b106347be3ffa2dc254012cdc605d042ae483",
+ "pixels_per_unit": 2,
+ "supersampling": 2,
+ "samples": {
+  "face": 160,
+  "sprites": 96,
+  "knob_frames": 64
+ },
+ "noise_seeds": "zlib.crc32(\"anbu2/<field>\") per procedural field (tools/face/strip.py noise)",
+ "wear_level": 0,
+ "plate": "matte enamel, no albedo noise; fine normal texture plate_h 0.004 (beta.2 clean plate)",
+ "python": "3.13.18",
+ "numpy": "2.5.3",
+ "sources": {
+  "tools/hw/render.cpp": "fe2c1b572c8b777332e07ff47c98e0aff1ed384829057c7cd2149c7ebbcfc05e",
+  "tools/hw/hw.py": "4ca40339fbe96a9c2c1a3280a9a35dbdd48e03095e9b61c75d32d35923e30ca3",
+  "tools/face/assets.py": "19d0f43fbef66dd19ce420143ce98c87d142cc6fc17717b7399dfbc9d472698d",
+  "tools/face/studies.py": "8ff39c36bc2297556c48300cd48ff50287230cf1ee241e224263050155bb75d7",
+  "tools/face/studies3.py": "5d136bcc1b18de624a8dc4423c8d38a6d459b4bccb1572053cb0e91f2d6cb526",
+  "tools/face/strip.py": "89aaa1883af4641f9d893fcf023cf5814e679217f33960c0e340e2ccb32200d4"
+ },
+ "assets": {
+  "bg.jpg": "e95e0f9b06fbcece9c38390feae43dcc72617cb7db2835a1c9d21a7a61d88408",
+  "btn_compress.png": "b2db312a92abee7092c07dd28685ea564b6a5ca5c0ca5a28bdb075ce99b2606d",
+  "btn_limit.png": "191f9c41e98b73e5be9e07882bf346ba1d0fdf282e6c9393bb5d67f6a96dae98",
+  "glass.png": "ab835fb3c1b3ad89e4d860724523c8d4e1544a5823dda034d01b41b2b9964a2f",
+  "knob_color.jpg": "c09f196eeff663ca1e82c7890acbb68398dc19bd449e875b108a5babab3e293a",
+  "knob_input.jpg": "e6bec8e44b7ddb2e4bcf4465f92cc64e4becfafd55d211420431f16008d39b5c",
+  "knob_mix.jpg": "5a6b3632ebaad623c95baca6cecd4521cd0d9dc443d101f9a2a83c4b2569a000",
+  "knob_output.jpg": "f32684105ab8671e681047211b2787d5805f323f9f7cf208884aa045d90f34bb",
+  "knob_pr.jpg": "63645f1b5eea814bf36b72987804d9a70569c9b3e0b2942cb6b315a691bd1208",
+  "lamp_auto.png": "17a553d636017e96571035ffeec3eccfad5943039c4b0e7efc124859eec8baad",
+  "lamp_compress.png": "098643df4b247db37bd337053c58957afb822b8b322e340c042c8ff4fabcfac1",
+  "lamp_limit.png": "caa09581b5d8e756a51ec5d8ab25d6675f50c6ab422635ad1dc26855ecc79bd7",
+  "pivot.png": "7a1a6369a8853e113799779ceb621e4ce94fb7b8a2fb40d03f7185367e7f4339",
+  "toggle_auto.jpg": "a2c37e4f880df0a1c590a4618965273c09ef5bd94da174be81f3a5184174d61f"
+ }
+}

@@ -3,12 +3,15 @@
 // output stage). Prints THD20 % at -18 / -6 dBFS for the seven table positions. Harness only (opens AudioPath's
 // private parts). 2: the section 6.2 two-state smoother against the Pack's closed-form 6 dB step table.
 // Build: g++ -O2 -std=c++17 -I Source Tests/Beta2Unit.cpp -o Beta2Unit
-#define private public
-#include "DSP/AnbuCore.h"
-#undef private
+// standard headers first: MSVC's library refuses a macro named like a keyword once its own headers start
+#include <algorithm>
+#include <cmath>
 #include <complex>
 #include <cstdio>
 #include <vector>
+#define private public
+#include "DSP/AnbuCore.h"
+#undef private
 
 static std::complex<double> bin (const std::vector<double>& y, double f, double fs)
 {

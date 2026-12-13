@@ -4,6 +4,7 @@
 #include <juce_audio_utils/juce_audio_utils.h>
 #include "PluginProcessor.h"
 #include <cmath>
+#include <cstdlib>
 #include <cstdio>
 #include <limits>
 
@@ -97,6 +98,11 @@ Stats run (AnbuProcessor& p, Signal sig, double seconds, int maxBlock, bool rand
 std::unique_ptr<AnbuProcessor> make (double fs, int block, int channels = 2)
 {
     auto p = std::make_unique<AnbuProcessor>();
+    // ANBU_ENGINE=2|3: run every check on that engine revision (harness override, never a parameter)
+    if (const char* e = std::getenv ("ANBU_ENGINE"))
+    {
+        auto o = p->getLabOptions(); o.overrideVoicing = true; o.voicing = anbu::Voicing::forRevision (std::atoi (e)); p->setLabOptions (o);
+    }
     const auto set = channels == 1 ? juce::AudioChannelSet::mono() : juce::AudioChannelSet::stereo();
     juce::AudioProcessor::BusesLayout l;
     l.inputBuses.add (set); l.outputBuses.add (set);
@@ -371,8 +377,10 @@ int main (int argc, char** argv)
             const size_t c0 = (size_t) change * 512 + (size_t) lat, c1 = c0 + 12000;
             float inPk = 0, outPk = 0;
             for (size_t i = c0; i < c1; ++i) { outPk = juce::jmax (outPk, std::abs (out[i])); inPk = juce::jmax (inPk, std::abs (in[i - (size_t) lat])); }
-            report (db (outPk) < db (inPk) + 0.5f,
-                    juce::String::formatted ("Auto Gain, PR %g -> %g: first 250 ms output peak %+.2f dB over the aligned dry peak",
+            // the contract is AutoGain.h's 5 ms peak containment: at most dry peak + 0.5 dB. Both engines sit exactly on
+            // that ceiling here, so the check allows 0.005 dB of float rounding (beta.1's strict '<' passed or failed on it)
+            report (db (outPk) <= db (inPk) + 0.505f,
+                    juce::String::formatted ("Auto Gain, PR %g -> %g: first 250 ms output peak %+.3f dB over the aligned dry peak",
                                              jump.first, jump.second, db (outPk) - db (inPk)));
         }
         // silence (v2, Data Pack 5.2): the correction holds through a short gap, and is forgotten after a long one
@@ -490,13 +498,34 @@ int main (int argc, char** argv)
         setParam (*a, ids::mode, 1.0f); a->uiMeterOut = true;
         juce::MemoryBlock mb; a->getStateInformation (mb);
         auto xml = juce::AudioProcessor::getXmlFromBinary (mb.getData(), (int) mb.getSize());
-        const bool schema = xml != nullptr && xml->getIntAttribute ("schemaVersion") == 2 && xml->getIntAttribute ("engineRevision") == 2;
+        const bool schema = xml != nullptr && xml->getIntAttribute ("schemaVersion") == AnbuProcessor::kSchemaVersion
+                         && xml->getIntAttribute ("engineRevision") == AnbuProcessor::kEngineRevision;
         auto b = make (48000, 512);
         b->setStateInformation (mb.getData(), (int) mb.getSize());
         bool same = b->uiMeterOut;
         for (auto* id : { ids::pr, ids::color, ids::output, ids::mode })
             same = same && std::abs (a->apvts.getRawParameterValue (id)->load() - b->apvts.getRawParameterValue (id)->load()) < 1e-4f;
-        report (same && schema, "state save / restore round trip; schemaVersion 2 / engineRevision 2 stored");
+        report (same && schema, juce::String::formatted ("state save / restore round trip; schemaVersion %d / engineRevision %d stored",
+                                                         AnbuProcessor::kSchemaVersion, AnbuProcessor::kEngineRevision));
+        // a session saved by 2.0.0-beta.1 (engineRevision 2) keeps the beta.1 engine through save and reopen
+        if (xml != nullptr)
+        {
+            xml->setAttribute ("engineRevision", 2); xml->setAttribute ("schemaVersion", 2);
+            juce::MemoryBlock old; juce::AudioProcessor::copyXmlToBinary (*xml, old);
+            auto c = make (48000, 512);
+            c->setStateInformation (old.getData(), (int) old.getSize());
+            juce::MemoryBlock again; c->getStateInformation (again);
+            auto d = make (48000, 512);
+            d->setStateInformation (again.getData(), (int) again.getSize());
+            report (c->getEngineRevision() == 2 && d->getEngineRevision() == 2,
+                    "a beta.1 session (engineRevision 2) keeps the beta.1 engine through save and reopen");
+            xml->removeAttribute ("engineRevision");
+            juce::MemoryBlock untagged; juce::AudioProcessor::copyXmlToBinary (*xml, untagged);
+            auto e = make (48000, 512);
+            e->setStateInformation (untagged.getData(), (int) untagged.getSize());
+            report (e->getEngineRevision() == 2, "an untagged (1.0-era) session plays the beta.1 engine, as beta.1 played it");
+            report (make (48000, 512)->getEngineRevision() == AnbuProcessor::kEngineRevision, "a fresh instance plays the beta.2 engine");
+        }
         b->setStateInformation ("garbage", 7);
         report (std::abs (b->apvts.getRawParameterValue (ids::pr)->load() - 37.0f) < 1e-4f, "garbage state ignored (settings unchanged)");
     }

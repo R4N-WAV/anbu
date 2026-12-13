@@ -246,14 +246,15 @@ private:
         te->setColour (juce::TextEditor::outlineColourId, juce::Colours::black.withAlpha (0.7f));
         auto* parent = getParentComponent();
         parent->addAndMakeVisible (te);
-        auto finish = [te, this, parent] (bool accept)
+        juce::Component::SafePointer<Knob> self (this);
+        auto finish = [te, this, parent, self] (bool accept)
         {
             if (accept)
             {
                 const float v = param.getValueForText (normaliseTyped (te->getText()));
                 param.beginChangeGesture(); setNorm (v); param.endChangeGesture();
             }
-            juce::MessageManager::callAsync ([te, parent, sp = juce::Component::SafePointer<Knob> (this)]
+            juce::MessageManager::callAsync ([te, parent, sp = self]
             {
                 parent->removeChildComponent (te); delete te;
                 if (sp) sp->grabKeyboardFocus();
@@ -584,11 +585,12 @@ void AnbuEditor::askForName (const juce::String& title, const juce::String& init
     prompt->addTextEditor ("name", initial);
     prompt->addButton ("OK", 1, juce::KeyPress (juce::KeyPress::returnKey));
     prompt->addButton ("Cancel", 0, juce::KeyPress (juce::KeyPress::escapeKey));
-    prompt->enterModalState (true, juce::ModalCallbackFunction::create ([this, done] (int r)
+    juce::Component::SafePointer<AnbuEditor> self (this);
+    prompt->enterModalState (true, juce::ModalCallbackFunction::create ([this, done, self] (int r)
     {
         const auto n = prompt != nullptr ? prompt->getTextEditorContents ("name") : juce::String();
         if (r == 1 && n.trim().isNotEmpty()) done (n);
-        juce::MessageManager::callAsync ([sp = juce::Component::SafePointer<AnbuEditor> (this)] { if (sp) sp->prompt.reset(); });
+        juce::MessageManager::callAsync ([sp = self] { if (sp) sp->prompt.reset(); });
     }), false);
 }
 

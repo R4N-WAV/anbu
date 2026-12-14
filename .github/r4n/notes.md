@@ -1,3 +1,2 @@
-- Evaluation beta: the sound is the same as 2.0.0-beta.2; this build changes the look.
-- The whole panel is now rendered from real 3D models in Blender (Cycles), under the 4 UI KIT's studio lighting: knobs with knurled grips and spun-aluminium caps, push buttons in nickel collars, jewel lamps, a toggle whose lever really swings, screwed-on plates, and a meter housing with a real recess, needle and shadow.
-- Everything from beta.2 stays: steady stereo center, the new Color curve, the new 100 % size, one A/B button, slower knobs, no click circles, smoked-glass top bar. Projects saved with beta.1 keep the beta.1 sound.
+- The 4 is now in the top bar.
+- Otherwise the same as 2.0.0-beta.3: the panel rendered from real 3D models, and the beta.2 sound (steady stereo center, the new Color curve). Projects saved with beta.1 keep the beta.1 sound.

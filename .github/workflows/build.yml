@@ -30,7 +30,7 @@ jobs:
             New-Item -ItemType Directory -Force -Path Resources/brand | Out-Null
             [IO.File]::WriteAllBytes("Resources/brand/4_master.png", [Convert]::FromBase64String($env:MARK_B64))
             Write-Output "4 master written ($((Get-Item Resources/brand/4_master.png).Length) bytes)"
-          } else { Write-Output "::warning::ANBU_MARK_4_PNG_B64 is not set: this build's top bar has no 4 (not for release)" }
+          } else { Write-Output "::error::ANBU_MARK_4_PNG_B64 is not set: every 4 Audio plugin carries the 4 (BRAND B4)"; exit 1 }
 
       - name: Configure (fetches JUCE 8.0.8 automatically)
         run: cmake -S . -B build -G "Visual Studio 17 2022" -A x64 -DANBU_BUILD_TOOLS=ON

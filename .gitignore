@@ -6,3 +6,4 @@ dist/
 .vscode/
 __pycache__/
 Resources/brand/
+tools/face3d/work/

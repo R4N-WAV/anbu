@@ -157,33 +157,11 @@ def _srgb8(lin):
 
 NEEDLE_REF_DB = 10.0      # the needle is rendered pointing straight up (10 dB), then rotated about the pivot
 
-def part_meter():
-    """beta.2 meter layers, all from the rig:
-       pivot.png         the pivot dome and rivet (crop of the face, alpha = the dome)
-       needle.png        the rendered needle at 10 dB (vertical), matted against the same render without it
-       needle_shadow.png the needle's shadow footprint, blurred by the fitted penumbra (alpha only, black)
-       glass.png         the glass pane: Fresnel reflection of the rig's softbox, lit and dark edges (RGBA)
-       The shadow offset, depth and blur are FITTED to the rig's own shadow (render with / without the needle)."""
+def needle_layers(A_, B_, win, m):
+    """needle.png / needle_shadow.png / needle_occlusion.png / glass.png from two linear renders of the meter window
+    (A_ with the needle at NEEDLE_REF_DB, B_ without); shared by the height-field and the Blender pipelines"""
     from scipy import ndimage, optimize
-    T.METER.clear()
-    render_region((0, 0, W, 8), rest_state(), 1)                  # runs the builder once (cheap strip) to fill METER
-    m = dict(T.METER)
     fx, fy, fw, fh = m['face']; px, py = m['pivot']; cr = m['pivot_r']; R = m['radius']
-    # ---- pivot cover: crop of the rest face around the dome, alpha = the dome inside the face
-    region = region_around(px, py, cr + 4)
-    img = render_region(region, rest_state())
-    rect = (int(px - cr - 2), int(py - cr - 2), int(2 * cr + 4), int(2 * cr + 4))
-    a = crop(img, region, rect)
-    yy, xx = np.mgrid[0:a.shape[0], 0:a.shape[1]].astype(np.float32) / KO + 0.25
-    X, Y = rect[0] + xx, rect[1] + yy
-    disc = np.clip((cr + 0.5 - np.hypot(X - px, Y - py)) * KO, 0, 1)
-    inside = np.clip((fy + fh - 2 - Y) * KO + 0.5, 0, 1)
-    save_png(np.concatenate([a, ((disc * inside) * 255 + 0.5).astype(np.uint8)[..., None]], -1), 'pivot.png')
-    # ---- needle: two renders of the meter window, with and without the needle (same samples, same rig)
-    win = (int(fx), int(fy), int(fw), int(fh))
-    st_n = rest_state(); st_n['needle'] = NEEDLE_REF_DB
-    A_ = _lin(render_region(win, st_n, max(SAMPLES, 128)))
-    B_ = _lin(render_region(win, rest_state(), max(SAMPLES, 128)))
     yy, xx = np.mgrid[0:A_.shape[0], 0:A_.shape[1]].astype(np.float64)
     Xd, Yd = win[0] + (xx + 0.5) / KO, win[1] + (yy + 0.5) / KO
     class _S:
@@ -267,8 +245,38 @@ def part_meter():
     rgba[..., :3] = (a_w / np.maximum(A_tot, 1e-6))[..., None]
     rgba[..., 3] = A_tot
     save_png((np.clip(rgba, 0, 1) * 255 + 0.5).astype(np.uint8), 'glass.png')
+    return nrect, (sdx, sdy, ssig, sdep, rms, aosig, aodep)
+
+def part_meter():
+    """beta.2 meter layers, all from the rig:
+       pivot.png         the pivot dome and rivet (crop of the face, alpha = the dome)
+       needle.png        the rendered needle at 10 dB (vertical), matted against the same render without it
+       needle_shadow.png the needle's shadow footprint, blurred by the fitted penumbra (alpha only, black)
+       glass.png         the glass pane: Fresnel reflection of the rig's softbox, lit and dark edges (RGBA)
+       The shadow offset, depth and blur are FITTED to the rig's own shadow (render with / without the needle)."""
+    from scipy import ndimage, optimize
+    T.METER.clear()
+    render_region((0, 0, W, 8), rest_state(), 1)                  # runs the builder once (cheap strip) to fill METER
+    m = dict(T.METER)
+    fx, fy, fw, fh = m['face']; px, py = m['pivot']; cr = m['pivot_r']; R = m['radius']
+    # ---- pivot cover: crop of the rest face around the dome, alpha = the dome inside the face
+    region = region_around(px, py, cr + 4)
+    img = render_region(region, rest_state())
+    rect = (int(px - cr - 2), int(py - cr - 2), int(2 * cr + 4), int(2 * cr + 4))
+    a = crop(img, region, rect)
+    yy, xx = np.mgrid[0:a.shape[0], 0:a.shape[1]].astype(np.float32) / KO + 0.25
+    X, Y = rect[0] + xx, rect[1] + yy
+    disc = np.clip((cr + 0.5 - np.hypot(X - px, Y - py)) * KO, 0, 1)
+    inside = np.clip((fy + fh - 2 - Y) * KO + 0.5, 0, 1)
+    save_png(np.concatenate([a, ((disc * inside) * 255 + 0.5).astype(np.uint8)[..., None]], -1), 'pivot.png')
+    # ---- needle: two renders of the meter window, with and without the needle (same samples, same rig)
+    win = (int(fx), int(fy), int(fw), int(fh))
+    st_n = rest_state(); st_n['needle'] = NEEDLE_REF_DB
+    A_ = _lin(render_region(win, st_n, max(SAMPLES, 128)))
+    B_ = _lin(render_region(win, rest_state(), max(SAMPLES, 128)))
+    nrect, shadow = needle_layers(A_, B_, win, m)
     return dict(face=(fx, fy, fw, fh), pivot=(px, py), radius=R, span=m['span'], pivot_r=cr, pivot_rect=rect,
-                needle_rect=nrect, needle_ref=NEEDLE_REF_DB, shadow=(sdx, sdy, ssig, sdep, rms, aosig, aodep))
+                needle_rect=nrect, needle_ref=NEEDLE_REF_DB, shadow=shadow)
 
 def manifest():
     """render provenance (Data Pack 8.6.5): renderer source and binary, scene sources, settings, every asset's hash"""

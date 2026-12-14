@@ -196,6 +196,15 @@ jobs:
       - name: Get source
         uses: actions/checkout@v4
 
+      - name: The 4 (owner's artwork, from the repository secret ANBU_MARK_4_PNG_B64; never committed)
+        env:
+          MARK_B64: ${{ secrets.ANBU_MARK_4_PNG_B64 }}
+        run: |
+          if [ -z "$MARK_B64" ]; then echo "::error::ANBU_MARK_4_PNG_B64 is not set: every 4 Audio plugin carries the 4 (BRAND B4)"; exit 1; fi
+          mkdir -p Resources/brand
+          printf '%s' "$MARK_B64" | base64 --decode > Resources/brand/4_master.png
+          echo "4 master written ($(wc -c < Resources/brand/4_master.png) bytes)"
+
       - name: Configure (fetches JUCE 8.0.8 automatically)
         run: cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DANBU_BUILD_TOOLS=ON -DANBU_BUILD_SNAPSHOT=ON
 

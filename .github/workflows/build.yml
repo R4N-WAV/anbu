@@ -21,16 +21,14 @@ jobs:
       - name: Get source
         uses: actions/checkout@v4
 
-      - name: The 4 (owner's artwork, from the repository secret ANBU_MARK_4_PNG_B64; never committed)
+      - name: The 4 (from the 4 UI KIT, pinned to commit 9bc5cc3, checked by hash)
         shell: pwsh
-        env:
-          MARK_B64: ${{ secrets.ANBU_MARK_4_PNG_B64 }}
         run: |
-          if ($env:MARK_B64) {
-            New-Item -ItemType Directory -Force -Path Resources/brand | Out-Null
-            [IO.File]::WriteAllBytes("Resources/brand/4_master.png", [Convert]::FromBase64String($env:MARK_B64))
-            Write-Output "4 master written ($((Get-Item Resources/brand/4_master.png).Length) bytes)"
-          } else { Write-Output "::error::ANBU_MARK_4_PNG_B64 is not set: every 4 Audio plugin carries the 4 (BRAND B4)"; exit 1 }
+          New-Item -ItemType Directory -Force -Path Resources/brand | Out-Null
+          Invoke-WebRequest "https://raw.githubusercontent.com/R4N-WAV/4-UI-KIT/9bc5cc3/assets/brand/4_master.png" -OutFile Resources/brand/4_master.png
+          $h = (Get-FileHash Resources/brand/4_master.png -Algorithm SHA256).Hash.ToLower()
+          if ($h -ne "370aa40ad825188436e0ab4a779b6e47d481e6b671bbd737bf95ffe43e189a1c") { Write-Output "::error::the 4 does not match its SHA-256 ($h): every 4 Audio plugin carries the 4 (BRAND B4)"; exit 1 }
+          Write-Output "4 master verified ($h)"
 
       - name: Configure (fetches JUCE 8.0.8 automatically)
         run: cmake -S . -B build -G "Visual Studio 17 2022" -A x64 -DANBU_BUILD_TOOLS=ON
@@ -196,14 +194,14 @@ jobs:
       - name: Get source
         uses: actions/checkout@v4
 
-      - name: The 4 (owner's artwork, from the repository secret ANBU_MARK_4_PNG_B64; never committed)
-        env:
-          MARK_B64: ${{ secrets.ANBU_MARK_4_PNG_B64 }}
+      - name: The 4 (from the 4 UI KIT, pinned to commit 9bc5cc3, checked by hash)
         run: |
-          if [ -z "$MARK_B64" ]; then echo "::error::ANBU_MARK_4_PNG_B64 is not set: every 4 Audio plugin carries the 4 (BRAND B4)"; exit 1; fi
+          set -e
           mkdir -p Resources/brand
-          printf '%s' "$MARK_B64" | base64 --decode > Resources/brand/4_master.png
-          echo "4 master written ($(wc -c < Resources/brand/4_master.png) bytes)"
+          curl -fsSL "https://raw.githubusercontent.com/R4N-WAV/4-UI-KIT/9bc5cc3/assets/brand/4_master.png" -o Resources/brand/4_master.png
+          h=$(shasum -a 256 Resources/brand/4_master.png | cut -d' ' -f1)
+          if [ "$h" != "370aa40ad825188436e0ab4a779b6e47d481e6b671bbd737bf95ffe43e189a1c" ]; then echo "::error::the 4 does not match its SHA-256 ($h): every 4 Audio plugin carries the 4 (BRAND B4)"; exit 1; fi
+          echo "4 master verified ($h)"
 
       - name: Configure (fetches JUCE 8.0.8 automatically)
         run: cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DANBU_BUILD_TOOLS=ON -DANBU_BUILD_SNAPSHOT=ON

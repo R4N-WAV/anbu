@@ -70,23 +70,29 @@ endif()
 # The 4 (owner's master artwork, private: never committed to this public repo). If Resources/brand/4_master.png is
 # present (a local copy, or CI's ANBU_MARK_4_PNG_B64 secret), the kit's own tools/make_mark_variants.py makes the white
 # and black versions (colour change only, alpha verified) at configure time.
+option(ANBU_REQUIRE_MARK "Fail the configure when the 4 cannot be embedded (release builds)" OFF)
+set(ANBU_MARK_SEVERITY WARNING)
+if(ANBU_REQUIRE_MARK)
+    set(ANBU_MARK_SEVERITY FATAL_ERROR)
+endif()
 set(ANBU_MARK_MASTER ${CMAKE_CURRENT_SOURCE_DIR}/Resources/brand/4_master.png)
 if(EXISTS ${ANBU_MARK_MASTER})
     find_package(Python3 COMPONENTS Interpreter)
     if(Python3_FOUND)
         set(_mk ${CMAKE_CURRENT_BINARY_DIR}/mark_variants)
         execute_process(COMMAND ${Python3_EXECUTABLE} -I ${FOUR_UI_KIT_DIR}/tools/make_mark_variants.py ${ANBU_MARK_MASTER} ${_mk}
-                        RESULT_VARIABLE _mk_rc OUTPUT_QUIET)
+                        RESULT_VARIABLE _mk_rc OUTPUT_VARIABLE _mk_out ERROR_VARIABLE _mk_err)
+        message(STATUS "The 4: ${_mk_out}${_mk_err}")
         if(_mk_rc EQUAL 0)
             file(COPY_FILE ${_mk}/4_white.png ${CMAKE_CURRENT_SOURCE_DIR}/Resources/brand/mark_4_white.png ONLY_IF_DIFFERENT)
             file(COPY_FILE ${_mk}/4_black.png ${CMAKE_CURRENT_SOURCE_DIR}/Resources/brand/mark_4_black.png ONLY_IF_DIFFERENT)
         else()
-            message(WARNING "make_mark_variants.py failed: the top bar will have no 4")
+            message(${ANBU_MARK_SEVERITY} "make_mark_variants.py failed: the top bar will have no 4")
         endif()
     endif()
 endif()
 if(NOT EXISTS ${CMAKE_CURRENT_SOURCE_DIR}/Resources/brand/mark_4_white.png)
-    message(WARNING "The 4 is not supplied (Resources/brand): this build's top bar shows no mark. Not for release.")
+    message(${ANBU_MARK_SEVERITY} "The 4 is not supplied (Resources/brand): this build's top bar shows no mark. Not for release.")
 endif()
 
 # The rendered face (tools/face/assets.py) and, when the owner has supplied them, the two colour versions of the 4

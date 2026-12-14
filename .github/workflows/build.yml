@@ -29,9 +29,10 @@ jobs:
           $h = (Get-FileHash Resources/brand/4_master.png -Algorithm SHA256).Hash.ToLower()
           if ($h -ne "370aa40ad825188436e0ab4a779b6e47d481e6b671bbd737bf95ffe43e189a1c") { Write-Output "::error::the 4 does not match its SHA-256 ($h): every 4 Audio plugin carries the 4 (BRAND B4)"; exit 1 }
           Write-Output "4 master verified ($h)"
+          python -m pip install --quiet pillow   # the kit's make_mark_variants.py (colour versions, alpha verified)
 
       - name: Configure (fetches JUCE 8.0.8 automatically)
-        run: cmake -S . -B build -G "Visual Studio 17 2022" -A x64 -DANBU_BUILD_TOOLS=ON
+        run: cmake -S . -B build -G "Visual Studio 17 2022" -A x64 -DANBU_BUILD_TOOLS=ON -DANBU_REQUIRE_MARK=ON
 
       - name: Build VST3 and checks (Release, 64-bit)
         run: cmake --build build --config Release --target Anbu_VST3 AnbuStress Beta2Unit AnbuRender --parallel
@@ -202,9 +203,10 @@ jobs:
           h=$(shasum -a 256 Resources/brand/4_master.png | cut -d' ' -f1)
           if [ "$h" != "370aa40ad825188436e0ab4a779b6e47d481e6b671bbd737bf95ffe43e189a1c" ]; then echo "::error::the 4 does not match its SHA-256 ($h): every 4 Audio plugin carries the 4 (BRAND B4)"; exit 1; fi
           echo "4 master verified ($h)"
+          python3 -m pip install --quiet --break-system-packages pillow || python3 -m pip install --quiet pillow
 
       - name: Configure (fetches JUCE 8.0.8 automatically)
-        run: cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DANBU_BUILD_TOOLS=ON -DANBU_BUILD_SNAPSHOT=ON
+        run: cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DANBU_BUILD_TOOLS=ON -DANBU_BUILD_SNAPSHOT=ON -DANBU_REQUIRE_MARK=ON
 
       - name: Build VST3, AU and checks (Release, universal)
         run: cmake --build build --config Release --target Anbu_VST3 Anbu_AU AnbuStress AnbuSnapshot --parallel 3

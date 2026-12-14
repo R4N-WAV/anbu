@@ -1,0 +1,35 @@
+{
+ "design": "twotone",
+ "renderer": "Blender 4.2.0 Cycles (CPU), rig L1 from the 4 UI KIT (tools/light_panel/blender_panel.py: sun key, world fill, studio reflections, orthographic camera, kit tone curve)",
+ "kit": "/home/user/4-UI-KIT",
+ "samples": 64,
+ "denoiser": "OpenImageDenoise",
+ "seed": 4,
+ "pixels_per_unit": 2,
+ "scene": "tools/face3d/anbu3d.py: every part a mesh; print as albedo/roughness textures from tools/face/studies3.py",
+ "python": "3.11.18",
+ "sources": {
+  "tools/face3d/anbu3d.py": "75b4b4120e693317a2b590028498ead794df0e8ced689c7f69da286b1f914ea3",
+  "tools/face/assets.py": "7384603ddefb848fdcc052110becdc0fb241cde66cff96270c768ef730f7fccf",
+  "tools/face/studies3.py": "ec6854539e69d2add0d8896353a69aec026e58b55373f54d8130ee86133bfe8f"
+ },
+ "assets": {
+  "bg.jpg": "6cf573bea65b46f6a0bc741b6ff8bcb2f1637d90db3156d66dcfd2eca2dc13b6",
+  "btn_compress.png": "37cf917b05fe5a4bd3f69d9e83976a6799e46d5a8236f22e2330ab41d1b543d4",
+  "btn_limit.png": "b005161534e6ba0af9156fb2baf779bdd4e7c82f0e0b7aca6a1ca669275d43d7",
+  "glass.png": "d34f037ab9f3ec67f4e061f7a39cd2b0f18d422c5cd63c4482402df4b0c59058",
+  "knob_color.jpg": "ee56dfa4375600aaa82831e0a31425248bbdc556b79785854b8bf21269dea58e",
+  "knob_input.jpg": "e554b4abfe576cf0881fe50b50dbf00f6c0eb78ba00e0afd8cefe86a16f5795b",
+  "knob_mix.jpg": "ac9c9aee90c008166d1d025a9e88f9e6a6544ccc5506d0c8cd917396d1cd635e",
+  "knob_output.jpg": "21cf43b7b5f09b256f8b86e268ea8c68ac3a7a8baa56d35b4072151e9f8f4192",
+  "knob_pr.jpg": "95ca8972cdd13cd01dd9f597fedd5c34a7dd4f17c2656cce9f5377e01b886a3d",
+  "lamp_auto.png": "04094a0c807dcaec992616fc479ecd1c5dc95d0e7466cbed0afe8bad9530a78a",
+  "lamp_compress.png": "c6add1e26397d1cff253a03b5790f975c727043e91167f6f009c950af8663ee2",
+  "lamp_limit.png": "68335950c432b672580d2079b4d839b632cdafbdc3ff3086d0cca3e2528d2c58",
+  "needle.png": "d6438a7ed98cfd85256e114e16a76657b29e6f2a7c1b0725a8497b2bbb29a9fa",
+  "needle_occlusion.png": "5452076ac67832068226151c57f9a8123fced5a3d3ac2d8dc7dbab9ff74bb3c0",
+  "needle_shadow.png": "78392c69c983e24022f0c9b29e570b5d9a8ef1a58086dfeb3c0b019813b85078",
+  "pivot.png": "0c075f78e3098388d9abf850cb31f32dc7135c390cef25f2fa2fbe2525d664ab",
+  "toggle_auto.jpg": "8ef745223ce403cdef4532e4023bd752411b028bce4d2f7739f41eafa69f1f95"
+ }
+}

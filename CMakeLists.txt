@@ -10,7 +10,7 @@ endif()
 project(Anbu VERSION 2.0.0 LANGUAGES C CXX)
 # The release label (what the launcher and the installer show). project() only takes numbers, so a pre-release
 # suffix lives here; .github/workflows/build.yml publishes exactly this version.
-set(ANBU_RELEASE_VERSION "2.0.0-beta.2")
+set(ANBU_RELEASE_VERSION "2.0.0-beta.3")
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)

@@ -1,6 +1,3 @@
-- Evaluation beta for testing: the sound and the new interface are not final yet.
-- Steady stereo center: both channels now get the same coloration, so a mono vocal stays exactly in the middle.
-- Color is cleaner in its lower and middle range (about a quarter of beta.1's harmonics at 50) and reaches beta.1's 50 at 85 and its full strength at 100. Color 0 is unchanged.
-- Projects saved with beta.1 keep the beta.1 sound; the ⋯ menu offers to switch a project to the new sound.
-- The window opens at what used to be 80 %, now called 100 %. One A/B button. Knobs turn about a third slower for the same mouse movement. No highlight circle after clicking a control.
-- Re-rendered panel without the cloudy texture, a gain-reduction meter rendered as real hardware behind glass, and a two-position Auto Gain switch. The top bar sits on smoked glass.
+- Evaluation beta: the sound is the same as 2.0.0-beta.2; this build changes the look.
+- The whole panel is now rendered from real 3D models in Blender (Cycles), under the 4 UI KIT's studio lighting: knobs with knurled grips and spun-aluminium caps, push buttons in nickel collars, jewel lamps, a toggle whose lever really swings, screwed-on plates, and a meter housing with a real recess, needle and shadow.
+- Everything from beta.2 stays: steady stereo center, the new Color curve, the new 100 % size, one A/B button, slower knobs, no click circles, smoked-glass top bar. Projects saved with beta.1 keep the beta.1 sound.
